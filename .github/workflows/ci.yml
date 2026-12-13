@@ -1,0 +1,131 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  brand:
+    name: brand
+    runs-on: boxd
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Run brand-guard self-test
+        run: node scripts/brand-guard.mjs --self-test
+      - name: Scan repository sources for brand leaks
+        run: node scripts/brand-guard.mjs
+
+  check:
+    name: check
+    runs-on: boxd
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Ensure Bun 1.4.4+
+        env:
+          BUN_VERSION: "1.4.4"
+        run: |
+          set -euo pipefail
+          at_least_pin() {
+            test "$(printf '%s\n%s\n' "$BUN_VERSION" "$1" | sort -V | head -n 1)" = "$BUN_VERSION"
+          }
+          install_pin() {
+            curl -fsSL https://bun.sh/install | bash -s -- "bun-v$BUN_VERSION"
+            export PATH="${BUN_INSTALL:-$HOME/.bun}/bin:$PATH"
+            echo "${BUN_INSTALL:-$HOME/.bun}/bin" >>"$GITHUB_PATH"
+          }
+          if ! command -v bun >/dev/null 2>&1 || ! at_least_pin "$(bun --version)"; then
+            install_pin
+          fi
+          bun --version
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify zero vendor UI packages
+        run: |
+          set -euo pipefail
+          if grep -i '"@opencode/' package.json bun.lock; then
+            echo "Found forbidden upstream UI package in package.json or bun.lock" >&2
+            exit 1
+          fi
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Unit and isolated tests
+        run: bun test
+      - name: Build normal brand
+        run: bun run build -- --brand brands/normal.json
+      - name: Build acme white-label proof
+        run: bun run build -- --brand brands/acme.json
+      - name: Brand-guard normal output
+        run: node scripts/brand-guard.mjs --dist dist/normal --brand brands/normal.json
+      - name: Brand-guard acme output
+        run: node scripts/brand-guard.mjs --dist dist/acme --brand brands/acme.json
+      - name: Protocol v3 conformance suite
+        run: bun scripts/conformance.mjs --cache-dir "${{ runner.temp }}/conformance-cache"
+
+  actionlint:
+    name: actionlint
+    runs-on: boxd
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint GitHub workflows
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          tarball="${RUNNER_TEMP}/actionlint.tgz"
+          curl -fsSL --retry 8 --retry-delay 10 --retry-all-errors -o "$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${tarball}" | sha256sum --check --quiet
+          tar -xzf "$tarball" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  ci:
+    name: ci
+    if: always()
+    needs: [brand, check, actionlint]
+    runs-on: boxd
+    timeout-minutes: 5
+    steps:
+      - name: Verify every required job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -euo pipefail
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A job did not pass: $result" >&2
+              exit 1
+            fi
+          done

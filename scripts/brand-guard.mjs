@@ -56,6 +56,7 @@ const CS_PATTERN = buildPattern(csTerms(), "g", true)
 
 const SOURCE_SKIP_DIRS = new Set([
   ".git",
+  ".github",
   "node_modules",
   "dist",
   "release",
