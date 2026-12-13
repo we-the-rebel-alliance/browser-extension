@@ -1,0 +1,37 @@
+{
+  "repository": "https://github.com/anomalyco/browse",
+  "tag": "v0.4.0",
+  "commit": "9f66c2429fec2f9b2b7ccc6186b816934db5d6de",
+  "gitTree": "c08567bdaca0af00cc7cb3b2e13d7664678a2fed",
+  "treeSha256": "a8f5b9025796cb7e018cfd5ad5d9c272709b1bf834159281e3914324cf6dd759",
+  "vendoredFileCount": 105,
+  "vendoredPaths": [
+    "onboarding.html",
+    "public",
+    "settings.html",
+    "src",
+    "test",
+    "tsconfig.json",
+    "vite.config.ts",
+    "vite.content.config.ts",
+    "welcome.html"
+  ],
+  "license": "MIT",
+  "copyright": "Copyright (c) 2025 opencode",
+  "protocolVersion": 3,
+  "relay": {
+    "version": "0.4.0",
+    "envPrefix": "OPENCODE_BROWSER_",
+    "pairingContext": "opencode-browser-pairing-v3",
+    "manifestUrl": "https://anoma.ly/release/browse/cli/stable.json",
+    "targets": {
+      "linux-x64": {
+        "url": "https://anoma.ly/release/browse/files/7f9b4266a85428114c9a405f7c53eab159f2c5930c816fbfdbbf5a8f9d521986/opencode-browse-linux-x64-0.4.0.tgz",
+        "tgzSha256": "7f9b4266a85428114c9a405f7c53eab159f2c5930c816fbfdbbf5a8f9d521986",
+        "tgzBytes": 4110054,
+        "sha256": "999917561bed6c7e30a59d8a0eccd0c3e1f91812afe7f840909bc877ffd01a7b",
+        "bytes": 8772400
+      }
+    }
+  }
+}

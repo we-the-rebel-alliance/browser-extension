@@ -1,0 +1,33 @@
+# NOTICE
+
+This package is MIT licensed; see LICENSE.
+
+## Upstream attribution (`anomalyco/browse`)
+
+This repository vendors and adapts the Chromium Manifest V3 extension source from
+**anomalyco/browse** (`https://github.com/anomalyco/browse`), tagged at `v0.4.0`
+(commit `9f66c2429fec2f9b2b7ccc6186b816934db5d6de`), MIT License:
+
+```
+Copyright (c) 2025 opencode
+```
+
+Modifications and brand-templating pipeline in this repository:
+
+```
+Copyright (c) 2026 we-the-rebel-alliance
+```
+
+See `upstream.pin` for the pinned upstream tag, commit SHA, and vendored source tree digest.
+
+## Bundled runtime dependencies
+
+Built extension bundles include the following MIT-licensed open-source packages:
+
+### solid-js
+
+Copyright (c) 2016-2025 Ryan Carniato, MIT License.
+
+### @kobalte/core
+
+Copyright (c) 2022 Kobalte, MIT License.

@@ -1,0 +1,621 @@
+import { expect, setSystemTime, test } from "bun:test"
+import type { JsonObject } from "../../src/agent-relay/protocol"
+import { installChrome, type StubEvent } from "../chrome-stub"
+import { installFakeRelaySocket } from "../relay-stub"
+
+// The relay attaches a debugger as soon as tabs.create answers; Vivaldi then never answers commands on a tab that was
+// still loading, so an about:blank tab's answer waits for it to leave "loading". A tab created at a real URL (an older
+// relay) must answer at once, before the page loads and bypasses the relay's allowlist. And Page.navigate to
+// about:blank with a fragment crashes Chrome and Vivaldi, so the extension sends plain about:blank instead. A Chrome
+// call that never settles (Dia) must not hold the answer past the relay's command timeout (30 s by default). Run by
+// ../isolated.test.ts in a process of its own.
+
+const stub = installChrome()
+;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+/** This browser's token for the relay, as a code exchange left it. */
+const TOKEN = "test-token-0123456789abcdefghijklmnopqrstuv"
+const PORT = 19908
+const socket = installFakeRelaySocket({ port: PORT, token: TOKEN })
+
+await stub.chrome.storage.local.set({ agentRelayPort: PORT, agentRelayTokens: { [`127.0.0.1:${PORT}`]: TOKEN } })
+const { createAgentRelay } = await import("../../src/background/agent-relay")
+const relay = createAgentRelay({ changed: () => {}, badgesChanged: () => {} })
+
+async function until(check: () => boolean) {
+  for (let i = 0; i < 1_500 && !check(); i++) await Bun.sleep(10)
+  expect(check()).toBe(true)
+}
+let nextCommand = 1
+function command(method: string, params: Record<string, unknown>) {
+  const id = nextCommand++
+  socket().deliver({ id, method, params })
+  return id
+}
+const replyFor = (id: number) => socket().received.find((message) => message.id === id)
+async function answerFor(id: number) {
+  await until(() => replyFor(id) !== undefined)
+  const reply = replyFor(id)!
+  expect(reply.error).toBeUndefined()
+  return reply.result as Record<string, unknown>
+}
+
+await until(() => relay.state().status === "connected")
+const user = await stub.chrome.windows.create({ url: "https://user.example/", focused: true })
+
+const realCreate = stub.chrome.tabs.create
+const realGet = stub.chrome.tabs.get
+let status: "loading" | "complete" | undefined
+let getsFail = false
+let getsHang = false
+let gets = 0
+const webNavigation = (stub.chrome as unknown as { webNavigation: { onCompleted: StubEvent } }).webNavigation
+stub.chrome.tabs.create = async (options) => Object.assign(await realCreate(options), { status })
+stub.chrome.tabs.get = async (id) => {
+  gets++
+  if (getsHang) return new Promise<never>(() => {})
+  if (getsFail) throw new Error(`No tab with id: ${id}.`)
+  return Object.assign(await realGet(id), { status })
+}
+
+test("tabs.create waits while an about:blank tab is loading and answers once it is complete", async () => {
+  status = "loading"
+  gets = 0
+  const id = command("tabs.create", { url: "about:blank", active: false })
+  await Bun.sleep(500)
+  expect(replyFor(id)).toBeUndefined()
+  expect(gets).toBeGreaterThan(1)
+  status = "complete"
+  const result = await answerFor(id)
+  expect(typeof result.tabId).toBe("number")
+})
+
+test("tabs.create answers on a load event that fires while its read is in flight, without reading again", async () => {
+  // The read answers "loading" from before the load finished; the listener is already in place, so the event that
+  // arrives during the read still ends the wait (a poll alone would keep reading until the 250 ms backstop).
+  const tabsApi = stub.chrome.tabs as unknown as { onUpdated: StubEvent }
+  for (const fire of [
+    (tabId: number) => tabsApi.onUpdated.emit(tabId, { status: "complete" }, { id: tabId, status: "complete" }),
+    (tabId: number) => webNavigation.onCompleted.emit({ tabId, frameId: 0, url: "about:blank" }),
+  ]) {
+    status = "loading"
+    gets = 0
+    let created: number | undefined
+    const createLoading = stub.chrome.tabs.create
+    stub.chrome.tabs.create = async (options) => {
+      const tab = await createLoading(options)
+      created = tab.id
+      return tab
+    }
+    const getLoading = stub.chrome.tabs.get
+    stub.chrome.tabs.get = async (id) => {
+      const tab = await getLoading(id)
+      fire(id)
+      return tab
+    }
+    try {
+      const started = performance.now()
+      const result = await answerFor(command("tabs.create", { url: "about:blank", active: false }))
+      expect(result.tabId).toBe(created)
+      expect(gets).toBe(1)
+      expect(performance.now() - started).toBeLessThan(200)
+    } finally {
+      stub.chrome.tabs.create = createLoading
+      stub.chrome.tabs.get = getLoading
+    }
+  }
+})
+
+test("tabs.create waits past a subframe's load and answers on the main frame's", async () => {
+  status = "loading"
+  gets = 0
+  const id = command("tabs.create", { url: "about:blank", active: false })
+  await until(() => gets > 0)
+  const tabId = [...stub.state.tabs.keys()].at(-1)!
+  webNavigation.onCompleted.emit({ tabId, frameId: 7, url: "about:blank" })
+  webNavigation.onCompleted.emit({ tabId: tabId + 1, frameId: 0, url: "about:blank" })
+  await Bun.sleep(100)
+  expect(replyFor(id)).toBeUndefined()
+  const started = performance.now()
+  webNavigation.onCompleted.emit({ tabId, frameId: 0, url: "about:blank" })
+  const result = await answerFor(id)
+  expect(result.tabId).toBe(tabId)
+  expect(performance.now() - started).toBeLessThan(200)
+  expect(webNavigation.onCompleted.listeners).toHaveLength(0)
+})
+
+test("tabs.create with a real URL answers without waiting", async () => {
+  status = "loading"
+  gets = 0
+  const started = Date.now()
+  const result = await answerFor(command("tabs.create", { url: "https://example.com/", active: false }))
+  expect(Date.now() - started).toBeLessThan(1_000)
+  expect(gets).toBe(0)
+  expect(typeof result.tabId).toBe("number")
+})
+
+test("tabs.create gives up after 10s with the tab still loading, logs it, and answers anyway", async () => {
+  status = "loading"
+  gets = 0
+  const now = Date.now()
+  setSystemTime(now)
+  try {
+    const id = command("tabs.create", { url: "about:blank", active: false })
+    await until(() => gets > 0)
+    setSystemTime(now + 10_001)
+    const result = await answerFor(id)
+    expect(typeof result.tabId).toBe("number")
+    expect(await relay.diagnostics()).toContain("tabs.create.loadingTimeout")
+  } finally {
+    setSystemTime()
+  }
+})
+
+test("tabs.create stops waiting when the tab is gone", async () => {
+  status = "loading"
+  getsFail = true
+  gets = 0
+  const started = Date.now()
+  const id = command("tabs.create", { url: "about:blank", active: false })
+  const result = await answerFor(id)
+  expect(Date.now() - started).toBeLessThan(1_000)
+  expect(gets).toBeGreaterThan(0)
+  expect(typeof result.tabId).toBe("number")
+  getsFail = false
+})
+
+test("tabs.create answers within its budget when tabs.get never settles", async () => {
+  status = "loading"
+  getsHang = true
+  gets = 0
+  const now = Date.now()
+  const started = performance.now()
+  setSystemTime(now)
+  try {
+    const id = command("tabs.create", { url: "about:blank", active: false })
+    await until(() => gets > 0)
+    // The first get gets a short slice, then the loop's deadline check gives up.
+    setSystemTime(now + 10_001)
+    const result = await answerFor(id)
+    expect(typeof result.tabId).toBe("number")
+    expect(performance.now() - started).toBeLessThan(1_000)
+    const diagnostics = await relay.diagnostics()
+    expect(diagnostics).toContain("tabs.create.start")
+    expect(diagnostics).toContain("tabs.create.loadingTimeout")
+  } finally {
+    getsHang = false
+    setSystemTime()
+  }
+})
+
+test("tabs.create answers without waiting for tabs.update", async () => {
+  status = "complete"
+  gets = 0
+  const realUpdate = stub.chrome.tabs.update
+  let updates = 0
+  stub.chrome.tabs.update = () => {
+    updates++
+    return new Promise<never>(() => {})
+  }
+  const started = Date.now()
+  try {
+    const result = await answerFor(command("tabs.create", { url: "about:blank", active: false }))
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(updates).toBe(1)
+    expect(typeof result.tabId).toBe("number")
+  } finally {
+    stub.chrome.tabs.update = realUpdate
+  }
+})
+
+test("tabs.create answers within its budget when endCreate never settles", async () => {
+  // beginCreate's write has finished once the tab opens; a save that never lands from here on is one endCreate
+  // waits on. Moving the clock past the deadline leaves it no time, so this doesn't wait 12 real seconds.
+  const now = Date.now()
+  const createWithStatus = stub.chrome.tabs.create
+  const realSet = stub.chrome.storage.local.set
+  let savesHang = false
+  stub.chrome.tabs.create = async (options) => {
+    savesHang = true
+    setSystemTime(now + 12_001)
+    return createWithStatus(options)
+  }
+  stub.chrome.storage.local.set = (items) => (savesHang ? new Promise<never>(() => {}) : realSet(items))
+  const started = performance.now()
+  try {
+    const result = await answerFor(command("tabs.create", { url: "https://example.com/", active: false }))
+    expect(performance.now() - started).toBeLessThan(1_000)
+    expect(typeof result.tabId).toBe("number")
+    const diagnostics = await relay.diagnostics()
+    expect(diagnostics).toContain("tabs.create.start blank=false active=false")
+    expect(diagnostics).not.toContain("https://example.com/")
+  } finally {
+    stub.chrome.tabs.create = createWithStatus
+    stub.chrome.storage.local.set = realSet
+    setSystemTime()
+  }
+})
+
+test("Page.navigate to about:blank with a fragment is sent as about:blank; other urls are untouched", async () => {
+  const sent: { method: string; params: unknown }[] = []
+  const debuggerApi = (stub.chrome as unknown as {
+    debugger: { sendCommand: (debuggee: unknown, method: string, params?: unknown) => Promise<unknown> }
+  }).debugger
+  const realSend = debuggerApi.sendCommand
+  debuggerApi.sendCommand = async (_debuggee, method, params) => {
+    sent.push({ method, params })
+    return {}
+  }
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const debuggerOps = createRelayDebugger({
+    log: createAgentRelayLog(),
+    relayTabs: new Set<number>(),
+    pageStatuses: new Map(),
+    notify: () => {},
+    forget: () => {},
+    send: () => {},
+  })
+  const navigate = (params: JsonObject) => debuggerOps.sendCommand({ tabId: user.tabs[0]!.id, method: "Page.navigate", params })
+  try {
+    const cases: Array<[string, string]> = [
+      ["about:blank#section", "about:blank"],
+      ["about:blank#", "about:blank"],
+      ["ABOUT:blank#x", "about:blank"],
+      [" about:blank#x", "about:blank"],
+      ["about:BLANK#x", "about:blank"],
+      ["https://a/#x", "https://a/#x"],
+      ["about:blank", "about:blank"],
+      ["about:blank?x#y", "about:blank?x#y"],
+    ]
+    for (const [input, expected] of cases) {
+      const params: JsonObject = { url: input }
+      expect(await navigate(params)).toEqual({})
+      expect(sent.at(-1)).toEqual({ method: "Page.navigate", params: { url: expected } })
+      expect(params).toEqual({ url: input })
+    }
+
+    // When a foreign frame blocks CDP, the chrome.tabs.update fallback gets the same rewritten URL.
+    const updates: unknown[] = []
+    const realUpdate = stub.chrome.tabs.update
+    stub.chrome.tabs.update = async (id, change) => {
+      updates.push(change)
+      return realUpdate(id, change)
+    }
+    debuggerApi.sendCommand = async () => {
+      throw new Error("Cannot access a chrome-extension:// URL of different extension")
+    }
+    try {
+      await navigate({ url: "about:blank#fallback" })
+      expect(updates.at(-1)).toEqual({ url: "about:blank" })
+    } finally {
+      stub.chrome.tabs.update = realUpdate
+    }
+  } finally {
+    debuggerApi.sendCommand = realSend
+  }
+})
+
+test("Page.navigate that detaches the debugger reports where the tab is, or the detach when the tab is gone", async () => {
+  const debuggerApi = (stub.chrome as unknown as {
+    debugger: { sendCommand: (debuggee: unknown, method: string, params?: unknown) => Promise<unknown> }
+  }).debugger
+  const realSend = debuggerApi.sendCommand
+  let navigates = 0
+  debuggerApi.sendCommand = async (_debuggee, method) => {
+    if (method !== "Page.navigate") return {}
+    navigates++
+    throw new Error("Detached while handling command.")
+  }
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const { NAVIGATE_DETACHED } = await import("../../src/background/agent-relay/wire")
+  const debuggerOps = createRelayDebugger({
+    log: createAgentRelayLog(),
+    relayTabs: new Set<number>(),
+    pageStatuses: new Map(),
+    notify: () => {},
+    forget: () => {},
+    send: () => {},
+  })
+  const tab = await stub.chrome.tabs.create({ url: "https://blocked.example/page" })
+  try {
+    const kept = await debuggerOps.sendCommand({ tabId: tab.id!, method: "Page.navigate", params: { url: "https://blocked.example/page" } }).catch((error: Error) => error)
+    expect((kept as Error).message).toBe(`${NAVIGATE_DETACHED}https://blocked.example/page`)
+    expect(navigates).toBe(1)
+
+    await stub.chrome.tabs.remove(tab.id!)
+    const gone = await debuggerOps.sendCommand({ tabId: tab.id!, method: "Page.navigate", params: { url: "https://blocked.example/page" } }).catch((error: Error) => error)
+    expect((gone as Error).message).toBe("Detached while handling command.")
+  } finally {
+    debuggerApi.sendCommand = realSend
+  }
+})
+
+test("reattach leaves focus emulation to the relay", async () => {
+  const debuggerApi = (stub.chrome as unknown as {
+    debugger: { sendCommand: (debuggee: unknown, method: string, params?: unknown) => Promise<unknown> }
+  }).debugger
+  const sent: string[] = []
+  const realSend = debuggerApi.sendCommand
+  debuggerApi.sendCommand = async (_debuggee, method) => {
+    sent.push(method)
+    return {}
+  }
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const { DebuggerHub } = await import("../../src/background/debugger-hub")
+  const relayTabs = new Set<number>()
+  const debuggerOps = createRelayDebugger({
+    log: createAgentRelayLog(),
+    relayTabs,
+    pageStatuses: new Map(),
+    notify: () => {},
+    forget: () => {},
+    send: () => {},
+  })
+  const tab = await stub.chrome.tabs.create({ url: "https://example.com/focus" })
+  try {
+    expect(await debuggerOps.reattach(tab.id!)).toBe(true)
+    // Force-enabling focus emulation here would make a background tab report the active tab's focus; the relay
+    // sets it when it knows the user is looking.
+    expect(sent).toEqual([])
+    expect(relayTabs.has(tab.id!)).toBe(true)
+  } finally {
+    debuggerApi.sendCommand = realSend
+    await DebuggerHub.detach(tab.id!)
+  }
+})
+
+test("a foreign-frame failure still asks the page to evict frames and retries", async () => {
+  const debuggerApi = (stub.chrome as unknown as {
+    debugger: { sendCommand: (debuggee: unknown, method: string, params?: unknown) => Promise<unknown> }
+  }).debugger
+  const realSend = debuggerApi.sendCommand
+  let calls = 0
+  debuggerApi.sendCommand = async (_debuggee, method) => {
+    calls++
+    if (method === "Runtime.evaluate" && calls === 1) throw new Error("Cannot access a chrome-extension:// URL of different extension")
+    return { result: { value: 1 } }
+  }
+  const messages: unknown[] = []
+  const tabsApi = stub.chrome.tabs as unknown as { sendMessage: (id: number, message: unknown) => Promise<unknown> }
+  const realTabsSend = tabsApi.sendMessage
+  tabsApi.sendMessage = async (_id: number, message: unknown) => {
+    messages.push(message)
+    return { removed: 2 }
+  }
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const { DebuggerHub } = await import("../../src/background/debugger-hub")
+  const log = createAgentRelayLog()
+  const debuggerOps = createRelayDebugger({
+    log,
+    relayTabs: new Set<number>(),
+    pageStatuses: new Map(),
+    notify: () => {},
+    forget: () => {},
+    send: () => {},
+  })
+  const tab = await stub.chrome.tabs.create({ url: "https://example.com/foreign" })
+  try {
+    expect(await debuggerOps.sendCommand({ tabId: tab.id!, method: "Runtime.evaluate", params: { expression: "1" } })).toEqual({ result: { value: 1 } })
+    expect(messages).toEqual([{ action: "evict-extension-frames" }])
+    expect(calls).toBe(2)
+    const entries = await log.entries()
+    expect(entries.filter((entry) => entry.event === "evict").map((entry) => entry.removed)).toEqual([2])
+  } finally {
+    debuggerApi.sendCommand = realSend
+    tabsApi.sendMessage = realTabsSend
+    await DebuggerHub.detach(tab.id!)
+  }
+})
+
+test("eviction injects the page script into a tab without it, and never waits on a wedged page", async () => {
+  const tabsApi = stub.chrome.tabs as unknown as { sendMessage: (id: number, message: unknown) => Promise<unknown> }
+  const scripting = (stub.chrome as unknown as { scripting: { executeScript: (injection: unknown) => Promise<unknown> } }).scripting
+  const realTabsSend = tabsApi.sendMessage
+  const realExecute = scripting.executeScript
+  let injected = 0
+  let hang = false
+  tabsApi.sendMessage = async () => {
+    if (hang) return new Promise<never>(() => {})
+    if (!injected) throw new Error("Could not establish connection. Receiving end does not exist.")
+    return { removed: 1 }
+  }
+  scripting.executeScript = async () => {
+    injected++
+    return []
+  }
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const log = createAgentRelayLog()
+  const debuggerOps = createRelayDebugger({ log, relayTabs: new Set<number>(), pageStatuses: new Map(), notify: () => {}, forget: () => {}, send: () => {} })
+  const tab = await stub.chrome.tabs.create({ url: "https://example.com/uninjected" })
+  try {
+    await debuggerOps.evictForeignFrames(tab.id!)
+    expect(injected).toBe(1)
+    expect((await log.entries()).filter((entry) => entry.event === "evict").map((entry) => entry.removed)).toEqual([1])
+
+    hang = true
+    const started = performance.now()
+    await debuggerOps.evictForeignFrames(tab.id!)
+    expect(performance.now() - started).toBeLessThan(2_500)
+  } finally {
+    tabsApi.sendMessage = realTabsSend
+    scripting.executeScript = realExecute
+  }
+})
+
+test("a command the debugger detaches under (an autofill menu taking focus) evicts and reattaches, and only a read-only one runs again", async () => {
+  const debuggerApi = (stub.chrome as unknown as {
+    debugger: {
+      attach: (debuggee: unknown, version: string) => Promise<void>
+      sendCommand: (debuggee: unknown, method: string, params?: unknown) => Promise<unknown>
+    }
+  }).debugger
+  const realAttach = debuggerApi.attach
+  const realSend = debuggerApi.sendCommand
+  let calls = 0
+  let attaches = 0
+  /** What the page did: a submit Chrome ran before the detach lost its answer. */
+  let submitted = 0
+  let refuse = false
+  debuggerApi.attach = async (debuggee, version) => {
+    attaches++
+    if (refuse) throw new Error("Cannot access a chrome-extension:// URL of different extension")
+    return realAttach(debuggee, version)
+  }
+  debuggerApi.sendCommand = async (_debuggee, method) => {
+    if (method === "Target.getTargetInfo") return {}
+    if (method === "Runtime.callFunctionOn") submitted++
+    if (++calls === 1 || refuse) throw new Error("Detached while handling command.")
+    return { result: { value: "filled" } }
+  }
+  const messages: unknown[] = []
+  const tabsApi = stub.chrome.tabs as unknown as { sendMessage: (id: number, message: unknown) => Promise<unknown> }
+  const realTabsSend = tabsApi.sendMessage
+  tabsApi.sendMessage = async (_id: number, message: unknown) => {
+    messages.push(message)
+    return { removed: 1 }
+  }
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const { DebuggerHub } = await import("../../src/background/debugger-hub")
+  const debuggerOps = createRelayDebugger({ log: createAgentRelayLog(), relayTabs: new Set<number>(), pageStatuses: new Map(), notify: () => {}, forget: () => {}, send: () => {} })
+  const tab = await stub.chrome.tabs.create({ url: "https://shop.example/checkout" })
+  const fill = () => debuggerOps.sendCommand({ tabId: tab.id!, method: "Runtime.callFunctionOn", params: { functionDeclaration: "f" } })
+  try {
+    // A script may already have submitted the form: it isn't run again, and the error says it may have run.
+    const before = attaches
+    await expect(fill()).rejects.toThrow("Runtime.callFunctionOn was cut off when another extension's UI took the debugger")
+    expect(submitted).toBe(1)
+    expect(calls).toBe(1)
+    expect(messages).toEqual([{ action: "evict-extension-frames" }])
+    expect(attaches).toBe(before + 1)
+
+    // A read-only command goes again once browse is back.
+    calls = 0
+    await DebuggerHub.detach(tab.id!)
+    expect(await debuggerOps.sendCommand({ tabId: tab.id!, method: "Page.getFrameTree", params: {} })).toEqual({ result: { value: "filled" } })
+    expect(calls).toBe(2)
+    expect(submitted).toBe(1)
+
+    // A child session's detach is the relay's to handle: no recovery.
+    calls = 0
+    await expect(debuggerOps.sendCommand({ tabId: tab.id!, sessionId: "child", method: "Runtime.evaluate", params: {} })).rejects.toThrow("Detached while handling command.")
+    expect(calls).toBe(1)
+
+    // The popup won't go and Chrome refuses the reattach: say so, rather than that the tab went away.
+    await DebuggerHub.detach(tab.id!)
+    refuse = true
+    calls = 0
+    await expect(fill()).rejects.toThrow("Cannot access a chrome-extension:// URL of different extension")
+  } finally {
+    debuggerApi.attach = realAttach
+    debuggerApi.sendCommand = realSend
+    tabsApi.sendMessage = realTabsSend
+    await DebuggerHub.detach(tab.id!)
+  }
+})
+
+test("a detach fails the commands Chrome dropped at once, and a detach the user asked for isn't undone", async () => {
+  const debuggerApi = (stub.chrome as unknown as {
+    debugger: { sendCommand: (debuggee: unknown, method: string, params?: unknown) => Promise<unknown> }
+  }).debugger
+  const realSend = debuggerApi.sendCommand
+  const tabsApi = stub.chrome.tabs as unknown as { sendMessage: (id: number, message: unknown) => Promise<unknown> }
+  const realTabsSend = tabsApi.sendMessage
+  const messages: unknown[] = []
+  tabsApi.sendMessage = async (_id: number, message: unknown) => {
+    messages.push(message)
+    return { removed: 0 }
+  }
+  // Chrome never calls back: the command's answer is lost with the detach.
+  debuggerApi.sendCommand = () => new Promise<never>(() => {})
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const debuggerOps = createRelayDebugger({ log: createAgentRelayLog(), relayTabs: new Set<number>(), pageStatuses: new Map(), notify: () => {}, forget: () => {}, send: () => {} })
+  const tab = await stub.chrome.tabs.create({ url: "https://shop.example/cancel" })
+  try {
+    const child = debuggerOps.sendCommand({ tabId: tab.id!, sessionId: "child", method: "Runtime.evaluate", params: {} }).catch((error: Error) => error)
+    const top = debuggerOps.sendCommand({ tabId: tab.id!, method: "Runtime.evaluate", params: {} }).catch((error: Error) => error)
+    const started = performance.now()
+    debuggerOps.onDetached(tab.id!, "child", "target_closed")
+    expect(((await child) as Error).message).toBe("Detached while handling command.")
+    debuggerOps.onDetached(tab.id!, undefined, "canceled_by_user")
+    expect(((await top) as Error).message).toBe("Detached while handling command.")
+    expect(performance.now() - started).toBeLessThan(1_000)
+    expect(messages).toEqual([])
+  } finally {
+    debuggerApi.sendCommand = realSend
+    tabsApi.sendMessage = realTabsSend
+  }
+})
+
+test("recover and sendCommand leave password-manager UI alone while the tab is waiting on a handoff (#485)", async () => {
+  const debuggerApi = (stub.chrome as unknown as {
+    debugger: {
+      attach: (debuggee: unknown, version: string) => Promise<void>
+      sendCommand: (debuggee: unknown, method: string, params?: unknown) => Promise<unknown>
+    }
+  }).debugger
+  const realAttach = debuggerApi.attach
+  const realSend = debuggerApi.sendCommand
+  let attaches = 0
+  debuggerApi.attach = async (debuggee, version) => {
+    attaches++
+    return realAttach(debuggee, version)
+  }
+  debuggerApi.sendCommand = async () => {
+    throw new Error("Cannot access a chrome-extension:// URL of different extension")
+  }
+  const messages: unknown[] = []
+  const tabsApi = stub.chrome.tabs as unknown as { sendMessage: (id: number, message: unknown) => Promise<unknown> }
+  const realTabsSend = tabsApi.sendMessage
+  tabsApi.sendMessage = async (_id: number, message: unknown) => {
+    messages.push(message)
+    return { removed: 1 }
+  }
+  const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
+  const log = createAgentRelayLog()
+  const tab = await stub.chrome.tabs.create({ url: "https://login.example/passkey" })
+  const tabId = tab.id!
+  const relayTabs = new Set<number>([tabId])
+  const pageStatuses = new Map([[tabId, { state: "waiting" as const, owner: "session" as const, message: "Sign in with passkey", handoffId: "h1" }]])
+  const forgotten: number[] = []
+  const sent: JsonObject[] = []
+  const debuggerOps = createRelayDebugger({
+    log,
+    relayTabs,
+    pageStatuses,
+    notify: () => {},
+    forget: (id) => { forgotten.push(id) },
+    send: (msg) => { sent.push(msg) },
+  })
+  try {
+    // Chrome detaches with target_closed when 1Password opens its passkey prompt: must not evict, reattach, or forget.
+    await debuggerOps.recover(tabId, "target_closed")
+    expect(messages).toEqual([])
+    expect(attaches).toBe(0)
+    expect(forgotten).toEqual([])
+    expect(relayTabs.has(tabId)).toBe(true)
+    expect(pageStatuses.get(tabId)?.state).toBe("waiting")
+    expect(sent).toEqual([{ method: "debugger.detached", params: { tabId, reason: "target_closed", waiting: true } }])
+
+    // Any stray CDP command hitting FOREIGN_FRAME during waiting must also not evict the prompt.
+    await expect(debuggerOps.sendCommand({ tabId, method: "Runtime.evaluate", params: { expression: "1" } })).rejects.toThrow("chrome-extension://")
+    expect(messages).toEqual([])
+    expect(attaches).toBe(0)
+
+    // If the user actually closed the tab while waiting, recover still forgets it cleanly.
+    await stub.chrome.tabs.remove(tabId)
+    await debuggerOps.recover(tabId, "target_closed")
+    expect(forgotten).toEqual([tabId])
+    expect(sent.at(-1)).toEqual({ method: "debugger.detached", params: { tabId, reason: "target_closed" } })
+  } finally {
+    debuggerApi.attach = realAttach
+    debuggerApi.sendCommand = realSend
+    tabsApi.sendMessage = realTabsSend
+  }
+})

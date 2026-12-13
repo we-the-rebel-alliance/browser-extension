@@ -1,0 +1,309 @@
+/* The settings page, in the desktop app's settings clothes: a status card, then titled sections whose rows sit in a
+   card with a hairline between them (packages/app/src/settings/settings.css in opencode). */
+.settings {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: -0.04px;
+}
+
+.settings button {
+  cursor: pointer;
+}
+
+/* The connection, in a card of its own above every setting. */
+.status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01);
+  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-line > .dot {
+  align-self: flex-start;
+  margin-top: 7px;
+}
+
+.status-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.status-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0;
+}
+
+.status-sub {
+  color: var(--v2-text-text-muted);
+}
+
+/* The browser's name starts the line, so it lines up with the title above instead of sitting in a padded chip. */
+.status-sub code {
+  padding: 0;
+  background: none;
+}
+
+.status-update {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--v2-text-text-faint);
+}
+
+[data-state="connected"] .dot {
+  background: var(--v2-state-fg-success);
+}
+
+[data-state="connecting"] .dot {
+  background: var(--v2-text-text-accent);
+}
+
+:is([data-state="conflict"], [data-state="incompatible"], [data-state="unpaired"], [data-state="untrusted"]) .dot {
+  background: var(--v2-state-fg-warning);
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-section-title {
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 16px;
+  color: var(--v2-text-text-base);
+}
+
+.settings-list {
+  padding-inline: 20px;
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01);
+  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.row {
+  border-bottom: 0.5px solid var(--v2-border-border-base);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 20px;
+}
+
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row-label {
+  font-weight: var(--font-weight-medium);
+  line-height: 16px;
+}
+
+.row-desc {
+  margin-block: -3.5px;
+  color: var(--v2-text-text-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+.row-control {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.row-control {
+  gap: 8px;
+}
+
+/* The info icon beside a control the relay's environment fixes. */
+.row-fixed {
+  display: inline-flex;
+  color: var(--v2-icon-icon-muted);
+  border-radius: 4px;
+  cursor: default;
+}
+
+.row-fixed:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--v2-border-border-focus);
+}
+
+.row-control > [data-component="switch"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+}
+
+.row-control [data-component="text-input-v2"] {
+  width: 220px;
+}
+
+/* @opencode/ui writes the inline select's 530 as a number, past --font-weight-medium (pages.css). */
+.row-control [data-component="select-v2"][data-appearance="inline"] [data-slot="select-v2-value-text"] {
+  font-weight: var(--font-weight-medium);
+}
+
+/* The update command, in the same raised field as the setup guide's commands. */
+.settings .copy-box {
+  width: 100%;
+  min-height: 32px;
+  padding: 2px 4px 2px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--v2-background-bg-button-neutral);
+  box-shadow: var(--v2-elevation-button-neutral);
+}
+
+.settings .copy-box code {
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+/* Advanced: the section heading is the button, as in the desktop app's Browser settings. */
+.advanced-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+}
+
+.advanced-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--v2-border-border-focus);
+}
+
+.advanced-title {
+  flex: none;
+}
+
+.advanced-hint {
+  min-width: 0;
+  margin-inline-start: 8px;
+  overflow: hidden;
+  color: var(--v2-text-text-muted);
+  font-weight: var(--font-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.advanced-chevron {
+  display: flex;
+  flex: none;
+  opacity: 0.4;
+}
+
+.advanced-toggle:focus-visible .advanced-chevron {
+  opacity: 1;
+}
+
+.advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 20px;
+}
+
+.advanced-status {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--v2-text-text-muted);
+}
+
+.advanced-status .dot {
+  transform: translateY(-1px);
+}
+
+.advanced-body .relay-form {
+  max-width: 480px;
+}
+
+.advanced-id {
+  color: var(--v2-text-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.settings-foot {
+  margin-top: -16px;
+  color: var(--v2-text-text-faint);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .advanced-toggle:hover .advanced-chevron {
+    opacity: 1;
+  }
+}
+
+/* Narrow: every row stacks, so the label reads above its control. */
+@media (max-width: 640px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .row-control {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .row-control [data-component="text-input-v2"] {
+    width: 100%;
+  }
+  .advanced-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .settings {
+    padding: 20px 12px 48px;
+  }
+}
