@@ -1,4 +1,4 @@
-/* The onboarding guide, after Console's Connect OpenCode card (opencode-console features/onboarding). */
+/* The onboarding guide card. */
 .page {
   --hair: 0.5px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -13,9 +13,9 @@
 
 .guide {
   margin-top: 24px;
-  border: 0.5px solid var(--v2-border-border-muted);
+  border: 0.5px solid var(--ui-border-muted);
   border-radius: 6px;
-  background: var(--v2-background-bg-layer-01);
+  background: var(--ui-bg-layer-01);
   overflow: hidden;
 }
 
@@ -42,7 +42,7 @@
 
 .guide-sub,
 .muted {
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
 }
 
 /* The outdated CLI line sits directly under the connection, before the steps. */
@@ -68,7 +68,7 @@
 }
 
 .guide-connected .ok {
-  color: var(--v2-state-fg-success);
+  color: var(--ui-state-success-fg);
 }
 
 .tabs {
@@ -87,7 +87,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--v2-text-text-faint);
+  color: var(--ui-text-faint);
   font-weight: var(--font-weight-medium);
   line-height: 13px;
   transition: color 150ms ease;
@@ -103,7 +103,7 @@
 }
 
 .tab[data-selected] {
-  color: var(--v2-text-text-base);
+  color: var(--ui-text-base);
 }
 
 .tab:focus-visible {
@@ -111,7 +111,7 @@
 }
 
 .tab:focus-visible > span {
-  outline: 2px solid var(--v2-border-border-focus);
+  outline: 2px solid var(--ui-border-focus);
 }
 
 .tab-indicator {
@@ -122,8 +122,8 @@
   background: linear-gradient(
     to right,
     transparent 11px,
-    var(--v2-border-border-inverse) 11px,
-    var(--v2-border-border-inverse) calc(100% - 11px),
+    var(--ui-border-inverse) 11px,
+    var(--ui-border-inverse) calc(100% - 11px),
     transparent calc(100% - 11px)
   );
   transition:
@@ -163,9 +163,9 @@
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background: var(--v2-background-bg-button-neutral);
-  box-shadow: var(--v2-elevation-button-neutral);
-  color: var(--v2-text-text-muted);
+  background: var(--ui-bg-button-neutral);
+  box-shadow: var(--ui-elevation-button-neutral);
+  color: var(--ui-text-muted);
   font-size: 11px;
   line-height: 12px;
   font-weight: var(--font-weight-medium);
@@ -175,16 +175,16 @@
 }
 
 .step[data-done] .num {
-  background: linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0)), var(--v2-background-bg-inverse);
-  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-base);
-  color: var(--v2-text-text-inverse);
+  background: linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0)), var(--ui-bg-inverse);
+  box-shadow: inset 0 0 0 0.5px var(--ui-border-base);
+  color: var(--ui-text-inverse);
 }
 
 .line {
   flex: 1;
   width: var(--hair);
   min-height: 12px;
-  background: var(--v2-border-border-strong);
+  background: var(--ui-border-strong);
 }
 
 .step:last-child .line {
@@ -218,7 +218,7 @@
 }
 
 .step-desc {
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
 }
 
 .step-desc .kbd {
@@ -236,9 +236,9 @@
   height: 18px;
   padding: 0 3px;
   border-radius: 2px;
-  background: linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0)), var(--v2-background-bg-layer-02);
-  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-base);
-  color: var(--v2-text-text-base);
+  background: linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0)), var(--ui-bg-layer-02);
+  box-shadow: inset 0 0 0 0.5px var(--ui-border-base);
+  color: var(--ui-text-base);
   font-family: var(--font-family-mono);
   font-size: 13px;
   line-height: 16px;
@@ -255,8 +255,8 @@
   max-width: 100%;
   height: 32px;
   border-radius: 6px;
-  background: var(--v2-background-bg-button-neutral);
-  box-shadow: var(--v2-elevation-button-neutral);
+  background: var(--ui-bg-button-neutral);
+  box-shadow: var(--ui-elevation-button-neutral);
   overflow: hidden;
 }
 
@@ -273,25 +273,25 @@
   padding: 0 8px 0 12px;
   border: 0;
   background: transparent;
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
   transition: background-color 150ms ease;
 }
 
 .cmd-menu[aria-expanded="true"] {
-  background: var(--v2-overlay-simple-overlay-hover);
+  background: var(--ui-overlay-hover);
 }
 
 .cmd-menu:focus-visible {
-  outline: 2px solid var(--v2-border-border-focus);
+  outline: 2px solid var(--ui-border-focus);
   outline-offset: -3px;
 }
 
 .cmd-sep {
   flex: none;
   width: var(--hair);
-  background: var(--v2-border-border-strong);
+  background: var(--ui-border-strong);
 }
 
 .cmd-text {
@@ -325,9 +325,9 @@
   margin: 0;
   padding: 12px 44px 12px 16px;
   border-radius: 6px;
-  background: var(--v2-background-bg-layer-02);
-  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
-  color: var(--v2-text-text-base);
+  background: var(--ui-bg-layer-02);
+  box-shadow: inset 0 0 0 0.5px var(--ui-border-muted);
+  color: var(--ui-text-base);
   font-family: var(--font-family-mono);
   font-size: 13px;
   line-height: 20px;
@@ -344,11 +344,11 @@
 
 @media (hover: hover) and (pointer: fine) {
   .tab:hover {
-    color: var(--v2-text-text-base);
+    color: var(--ui-text-base);
   }
   .tab:hover > span,
   .cmd-menu:hover {
-    background: var(--v2-overlay-simple-overlay-hover);
+    background: var(--ui-overlay-hover);
   }
 }
 
@@ -363,15 +363,15 @@
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  text-decoration-color: var(--v2-border-border-strong);
+  text-decoration-color: var(--ui-border-strong);
   white-space: nowrap;
   cursor: pointer;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .guide .link:hover {
-    color: var(--v2-text-text-base);
-    text-decoration-color: var(--v2-text-text-base);
+    color: var(--ui-text-base);
+    text-decoration-color: var(--ui-text-base);
   }
 }
 
@@ -379,7 +379,7 @@
   display: flex;
   align-items: baseline;
   gap: 10px;
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
 }
 
 .pulse {
@@ -388,7 +388,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--v2-state-fg-warning);
+  background: var(--ui-state-warning-fg);
   transform: translateY(-1px);
   animation: pulse 1.6s ease-in-out infinite;
 }
@@ -423,7 +423,7 @@
   flex: none;
   width: 1px;
   height: 12px;
-  background: var(--v2-border-border-strong);
+  background: var(--ui-border-strong);
 }
 
 .onboarding-command-hint {
@@ -440,7 +440,7 @@
 }
 
 .onboarding-command-menu [data-component="menu-v2-item"][data-checked] [data-slot="menu-v2-item-content"] {
-  color: var(--v2-text-text-base);
+  color: var(--ui-text-base);
   font-weight: var(--font-weight-regular);
 }
 

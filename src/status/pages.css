@@ -1,10 +1,8 @@
-/* Name the layers first, as @opencode/ui does, so its components rank above this reset. */
+/* Layered reset, design tokens, and shared component primitives. */
 @layer properties, theme, base, components, utilities;
-@import "@opencode/ui/styles/tokens";
+@import "./components/tokens.css";
+@import "./components/components.css";
 
-/* The pages use the system font rather than bundling Inter (it would about quadruple the extension's download), and the
-   system font renders the UI's 440 and 530 heavier than Inter does. The weights step back to 400 and 500, as
-   @opencode/ui does for the system fonts of :lang(zh, ja, ko). */
 :root {
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -23,8 +21,8 @@
   }
 
   html {
-    background: var(--v2-background-bg-base);
-    color: var(--v2-text-text-base);
+    background: var(--ui-bg-base);
+    color: var(--ui-text-base);
     font-family: var(--font-family-sans);
     font-size: 14px;
     line-height: 1.5;
@@ -51,7 +49,7 @@
 code {
   font-family: var(--font-family-mono);
   font-size: 12.5px;
-  color: var(--v2-text-text-base);
+  color: var(--ui-text-base);
 }
 
 p code,
@@ -60,7 +58,7 @@ p code,
 .tips code {
   padding: 1px 4px;
   border-radius: 4px;
-  background: var(--v2-background-bg-layer-01);
+  background: var(--ui-bg-layer-01);
 }
 
 .sr-only {
@@ -85,14 +83,14 @@ p code,
 }
 
 .brand-page {
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
   font-size: 15px;
 }
 
 .brand-page::before {
   content: "/";
   margin-right: 8px;
-  color: var(--v2-text-text-faint);
+  color: var(--ui-text-faint);
 }
 
 .brand-end {
@@ -100,28 +98,28 @@ p code,
 }
 
 .link {
-  color: var(--v2-text-text-accent);
+  color: var(--ui-text-accent);
   text-decoration: none;
   font-weight: 500;
 }
 
 .link:hover {
-  color: var(--v2-text-text-accent-hover);
+  color: var(--ui-text-accent-hover);
   text-decoration: underline;
 }
 
 .hint {
-  color: var(--v2-text-text-faint);
+  color: var(--ui-text-faint);
   font-size: 13px;
 }
 
 .note {
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
 .note[data-tone="ok"] {
-  color: var(--v2-state-fg-success);
+  color: var(--ui-state-success-fg);
 }
 
 .note[data-tone="warn"] code {
@@ -133,10 +131,10 @@ p code,
 
 .note[data-tone="warn"] {
   padding: 8px 10px;
-  border: 1px solid var(--v2-state-border-warning);
+  border: 1px solid var(--ui-state-warning-border);
   border-radius: 8px;
-  background: var(--v2-state-bg-warning);
-  color: var(--v2-state-fg-warning);
+  background: var(--ui-state-warning-bg);
+  color: var(--ui-state-warning-fg);
 }
 
 .copy-box {
@@ -145,9 +143,9 @@ p code,
   gap: 8px;
   min-height: 40px;
   padding: 4px 4px 4px 12px;
-  border: 1px solid var(--v2-border-border-base);
+  border: 1px solid var(--ui-border-base);
   border-radius: 8px;
-  background: var(--v2-background-bg-deep);
+  background: var(--ui-bg-deep);
 }
 
 .copy-box code {
@@ -187,8 +185,8 @@ p code,
   margin: 0 16px;
   background: linear-gradient(
     transparent 0.25px,
-    var(--v2-border-border-strong) 0.25px,
-    var(--v2-border-border-strong) 0.75px,
+    var(--ui-border-strong) 0.25px,
+    var(--ui-border-strong) 0.75px,
     transparent 0.75px
   );
 }

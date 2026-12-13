@@ -1,0 +1,77 @@
+/* Brand-tokenized design tokens (overridden at build/runtime from brands/<id>.json). */
+:root {
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-family-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-family-mono: ui-monospace, "Berkeley Mono", "SF Mono", Menlo, Consolas, monospace;
+
+  --ui-elevation-button-neutral: 0 1px 1px rgba(0, 0, 0, 0.2), inset 0 0 0 0.5px var(--ui-border-base);
+  --ui-elevation-button-contrast: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --ui-elevation-floating: 0 12px 32px rgba(0, 0, 0, 0.35), 0 0 0 0.5px var(--ui-border-strong);
+}
+
+:root[data-color-scheme="dark"] {
+  --ui-bg-base: #111215;
+  --ui-bg-deep: #0b0c0e;
+  --ui-bg-layer-01: #181a1f;
+  --ui-bg-layer-02: #20232a;
+  --ui-bg-inverse: #f3f4f6;
+  --ui-bg-button-neutral: #22252c;
+  --ui-bg-button-contrast: #f3f4f6;
+  --ui-text-base: #f3f4f6;
+  --ui-text-muted: #9ca3af;
+  --ui-text-faint: #6b7280;
+  --ui-text-inverse: #111215;
+  --ui-text-contrast: #111215;
+  --ui-text-accent: #60a5fa;
+  --ui-text-accent-hover: #93c5fd;
+  --ui-border-base: rgba(255, 255, 255, 0.12);
+  --ui-border-muted: rgba(255, 255, 255, 0.08);
+  --ui-border-strong: rgba(255, 255, 255, 0.2);
+  --ui-border-focus: #60a5fa;
+  --ui-border-inverse: #f3f4f6;
+  --ui-icon-muted: #9ca3af;
+  --ui-state-success-fg: #34d399;
+  --ui-state-warning-fg: #fbbf24;
+  --ui-state-warning-bg: rgba(251, 191, 36, 0.12);
+  --ui-state-warning-border: rgba(251, 191, 36, 0.35);
+  --ui-state-danger-fg: #f87171;
+  --ui-overlay-hover: rgba(255, 255, 255, 0.08);
+  --ui-overlay-contrast-hover: rgba(255, 255, 255, 0.12);
+  --ui-overlay-contrast-pressed: rgba(255, 255, 255, 0.2);
+}
+
+:root[data-color-scheme="light"] {
+  --ui-elevation-button-neutral: 0 1px 1px rgba(0, 0, 0, 0.05), inset 0 0 0 0.5px var(--ui-border-base);
+  --ui-elevation-button-contrast: 0 1px 2px rgba(0, 0, 0, 0.14);
+  --ui-elevation-floating: 0 12px 32px rgba(0, 0, 0, 0.14), 0 0 0 0.5px var(--ui-border-strong);
+
+  --ui-bg-base: #f9fafb;
+  --ui-bg-deep: #f1f3f5;
+  --ui-bg-layer-01: #ffffff;
+  --ui-bg-layer-02: #f3f4f6;
+  --ui-bg-inverse: #111827;
+  --ui-bg-button-neutral: #ffffff;
+  --ui-bg-button-contrast: #111827;
+  --ui-text-base: #111827;
+  --ui-text-muted: #4b5563;
+  --ui-text-faint: #6b7280;
+  --ui-text-inverse: #ffffff;
+  --ui-text-contrast: #ffffff;
+  --ui-text-accent: #2563eb;
+  --ui-text-accent-hover: #1d4ed8;
+  --ui-border-base: rgba(17, 24, 39, 0.12);
+  --ui-border-muted: rgba(17, 24, 39, 0.08);
+  --ui-border-strong: rgba(17, 24, 39, 0.2);
+  --ui-border-focus: #2563eb;
+  --ui-border-inverse: #111827;
+  --ui-icon-muted: #6b7280;
+  --ui-state-success-fg: #15803d;
+  --ui-state-warning-fg: #b45309;
+  --ui-state-warning-bg: rgba(180, 83, 9, 0.08);
+  --ui-state-warning-border: rgba(180, 83, 9, 0.3);
+  --ui-state-danger-fg: #dc2626;
+  --ui-overlay-hover: rgba(17, 24, 39, 0.06);
+  --ui-overlay-contrast-hover: rgba(255, 255, 255, 0.12);
+  --ui-overlay-contrast-pressed: rgba(255, 255, 255, 0.2);
+}

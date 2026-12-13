@@ -6,13 +6,7 @@
 // is shown as such.
 import { createSignal, Show, type JSX } from "solid-js"
 import { render } from "solid-js/web"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { Select } from "@opencode/ui/select"
-import { Switch } from "@opencode/ui/switch"
-import { TextInput } from "@opencode/ui/text-input"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { showToast, Toast } from "@opencode/ui/toast"
+import { Button, Icon, Select, showToast, Switch, TextInput, Toast, Tooltip } from "./components"
 import {
   AGENT_DIAGNOSTICS,
   AGENT_GROUPING_KEY,

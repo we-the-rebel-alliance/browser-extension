@@ -1,7 +1,7 @@
 // What the onboarding and settings pages share: the color scheme, the port to the worker, stored settings as signals,
-// and a few small pieces of UI built on @opencode/ui.
+// and shared status UI helpers.
 import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
-import { Button } from "@opencode/ui/button"
+import { Button } from "./components"
 import {
   STATUS_PORT,
   type AgentRelayState,
@@ -11,7 +11,7 @@ import {
 import { richParts } from "./describe"
 import "./pages.css"
 
-/** The opencode dark theme, unless the system asks for light. */
+/** Dark theme by default, unless the system asks for light. */
 export function applyColorScheme() {
   const light = matchMedia("(prefers-color-scheme: light)")
   const apply = () => (document.documentElement.dataset.colorScheme = light.matches ? "light" : "dark")

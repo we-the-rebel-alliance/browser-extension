@@ -1,15 +1,10 @@
 // The onboarding page (onboarding.html): opened on install, and by the toolbar button while this browser isn't paired.
-// One card, laid out like Console's Connect OpenCode guide: a tab for an agent on this computer and one for an agent on
-// another computer, each a few numbered steps that check themselves off from the worker's state and the first agent
-// tab.
+// One card with a tab for an agent on this computer and one for an agent on another computer, each a few numbered steps
+// that check themselves off from the worker's state and the first agent tab.
 import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js"
 import { render } from "solid-js/web"
 import { Tabs } from "@kobalte/core/tabs"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { TextInput } from "@opencode/ui/text-input"
+import { Button, Icon, IconButton, Menu, TextInput } from "./components"
 import { relayPorts, unpackedExtensionId, unpackedReloadAdvice } from "../agent-relay/protocol"
 import { probeRelayPort, type RelayProbe } from "../agent-relay/probe"
 import { cliUpdateCommand, cliUpdateNotice } from "../shared/protocol"

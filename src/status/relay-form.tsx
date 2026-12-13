@@ -1,8 +1,6 @@
 // The relay address and pairing code form, on both pages: saves them, reconnects, and says how it went.
 import { createEffect, createSignal, Show } from "solid-js"
-import { Button } from "@opencode/ui/button"
-import { Field } from "@opencode/ui/field"
-import { TextInput } from "@opencode/ui/text-input"
+import { Button, Field, TextInput } from "./components"
 import { relayResultText, relayResultTone, type RelayResult } from "./describe"
 import { Note, Rich, type Relay } from "./ui"
 

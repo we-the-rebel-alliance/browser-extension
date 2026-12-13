@@ -1,20 +1,16 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "browse",
-  "version": "0.4.0",
+  "name": "@we-the-rebel-alliance/browser-extension",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "setup": "bun install && cd cli && bun install && bun run build && node dist/cli.mjs install",
     "build": "vite build && vite build -c vite.content.config.ts",
     "dev": "vite build -c vite.content.config.ts --mode development && (vite build -c vite.content.config.ts --watch --mode development & vite build --watch --mode development)",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "bun test ./test && cd cli && bun test",
-    "package": "bun scripts/package.ts",
-    "release": "bun scripts/release.ts",
-    "release:check": "bun scripts/release-check.ts"
+    "test": "bun test ./test"
   },
   "devDependencies": {
     "@tsconfig/node22": "22.0.2",
@@ -26,8 +22,6 @@
   },
   "dependencies": {
     "@kobalte/core": "0.13.13",
-    "@opencode/ui": "2.4.3",
-    "@solidjs/meta": "^0.29.8",
     "solid-js": "^1.9.18"
   }
 }

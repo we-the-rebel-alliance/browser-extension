@@ -1,5 +1,4 @@
-/* The settings page, in the desktop app's settings clothes: a status card, then titled sections whose rows sit in a
-   card with a hairline between them (packages/app/src/settings/settings.css in opencode). */
+/* The settings page: a status card, then titled sections whose rows sit in a card with a hairline between them. */
 .settings {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   display: flex;
@@ -24,8 +23,8 @@
   gap: 16px;
   padding: 20px;
   border-radius: 8px;
-  background: var(--v2-background-bg-layer-01);
-  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+  background: var(--ui-bg-layer-01);
+  box-shadow: inset 0 0 0 0.5px var(--ui-border-muted);
 }
 
 .status-line {
@@ -55,7 +54,7 @@
 }
 
 .status-sub {
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
 }
 
 /* The browser's name starts the line, so it lines up with the title above instead of sitting in a padded chip. */
@@ -75,19 +74,19 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--v2-text-text-faint);
+  background: var(--ui-text-faint);
 }
 
 [data-state="connected"] .dot {
-  background: var(--v2-state-fg-success);
+  background: var(--ui-state-success-fg);
 }
 
 [data-state="connecting"] .dot {
-  background: var(--v2-text-text-accent);
+  background: var(--ui-text-accent);
 }
 
 :is([data-state="conflict"], [data-state="incompatible"], [data-state="unpaired"], [data-state="untrusted"]) .dot {
-  background: var(--v2-state-fg-warning);
+  background: var(--ui-state-warning-fg);
 }
 
 .settings-section {
@@ -100,18 +99,18 @@
   font-size: 13px;
   font-weight: var(--font-weight-medium);
   line-height: 16px;
-  color: var(--v2-text-text-base);
+  color: var(--ui-text-base);
 }
 
 .settings-list {
   padding-inline: 20px;
   border-radius: 8px;
-  background: var(--v2-background-bg-layer-01);
-  box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
+  background: var(--ui-bg-layer-01);
+  box-shadow: inset 0 0 0 0.5px var(--ui-border-muted);
 }
 
 .row {
-  border-bottom: 0.5px solid var(--v2-border-border-base);
+  border-bottom: 0.5px solid var(--ui-border-base);
 }
 
 .row:last-child {
@@ -140,7 +139,7 @@
 
 .row-desc {
   margin-block: -3.5px;
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
   font-weight: var(--font-weight-regular);
 }
 
@@ -158,14 +157,14 @@
 /* The info icon beside a control the relay's environment fixes. */
 .row-fixed {
   display: inline-flex;
-  color: var(--v2-icon-icon-muted);
+  color: var(--ui-icon-muted);
   border-radius: 4px;
   cursor: default;
 }
 
 .row-fixed:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px var(--v2-border-border-focus);
+  box-shadow: 0 0 0 1px var(--ui-border-focus);
 }
 
 .row-control > [data-component="switch"] {
@@ -178,7 +177,6 @@
   width: 220px;
 }
 
-/* @opencode/ui writes the inline select's 530 as a number, past --font-weight-medium (pages.css). */
 .row-control [data-component="select-v2"][data-appearance="inline"] [data-slot="select-v2-value-text"] {
   font-weight: var(--font-weight-medium);
 }
@@ -190,8 +188,8 @@
   padding: 2px 4px 2px 12px;
   border: 0;
   border-radius: 6px;
-  background: var(--v2-background-bg-button-neutral);
-  box-shadow: var(--v2-elevation-button-neutral);
+  background: var(--ui-bg-button-neutral);
+  box-shadow: var(--ui-elevation-button-neutral);
 }
 
 .settings .copy-box code {
@@ -217,7 +215,7 @@
 
 .advanced-toggle:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px var(--v2-border-border-focus);
+  box-shadow: 0 0 0 1px var(--ui-border-focus);
 }
 
 .advanced-title {
@@ -228,7 +226,7 @@
   min-width: 0;
   margin-inline-start: 8px;
   overflow: hidden;
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
   font-weight: var(--font-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -255,7 +253,7 @@
   display: flex;
   align-items: baseline;
   gap: 10px;
-  color: var(--v2-text-text-muted);
+  color: var(--ui-text-muted);
 }
 
 .advanced-status .dot {
@@ -267,14 +265,14 @@
 }
 
 .advanced-id {
-  color: var(--v2-text-text-faint);
+  color: var(--ui-text-faint);
   font-size: 12px;
   line-height: 16px;
 }
 
 .settings-foot {
   margin-top: -16px;
-  color: var(--v2-text-text-faint);
+  color: var(--ui-text-faint);
   font-size: 12px;
   line-height: 18px;
 }
