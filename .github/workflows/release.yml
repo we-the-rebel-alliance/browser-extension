@@ -112,6 +112,7 @@ jobs:
           set -euo pipefail
           (cd release && sha256sum --check SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
@@ -138,13 +139,4 @@ jobs:
           awk '{ print $2 }' "$RELEASE/SHA256SUMS" | LC_ALL=C sort > "${RUNNER_TEMP}/named"
           diff -u "${RUNNER_TEMP}/assets" "${RUNNER_TEMP}/named"
           diff -u "$RELEASE/extension.json" "$RELEASE/normal-extension.json"
-          python3 -c '
-          import json, os
-          d = os.environ["RELEASE"]
-          with open(os.path.join(d, "release.json"), "r", encoding="utf-8") as f:
-              r = json.load(f)
-          assert r["schema"] == 1, f"unexpected schema: {r.get(\"schema\")}"
-          assert r["tag"] == os.environ["GITHUB_REF_NAME"], f"unexpected tag: {r.get(\"tag\")}"
-          assert r["repository"] == os.environ["GITHUB_REPOSITORY"], f"unexpected repo: {r.get(\"repository\")}"
-          assert {"normal", "acme"}.issubset(r["brands"].keys()), f"missing brands: {list(r[\"brands\"].keys())}"
-          '
+          python3 -c 'import json, os; d = os.environ["RELEASE"]; r = json.load(open(os.path.join(d, "release.json"), encoding="utf-8")); assert r["schema"] == 1 and r["tag"] == os.environ["GITHUB_REF_NAME"] and r["repository"] == os.environ["GITHUB_REPOSITORY"] and {"normal", "acme"}.issubset(r["brands"])'

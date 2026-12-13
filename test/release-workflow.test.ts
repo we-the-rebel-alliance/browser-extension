@@ -29,6 +29,7 @@ describe("GitHub Actions workflows", () => {
     expect(releaseYml).toContain("${{ runner.temp }}/release/*.tar.gz")
     expect(releaseYml).toContain("${{ runner.temp }}/release/*.json")
     expect(releaseYml).toContain("actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333")
+    expect(releaseYml).toContain('--repo "$GITHUB_REPOSITORY"')
     expect(releaseYml).toContain("sha256sum --check SHA256SUMS")
   })
 })
