@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     name: build and package
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 25
     permissions:
       contents: read
@@ -94,7 +94,7 @@ jobs:
   release:
     name: publish release
     needs: build
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 10
     permissions:
       contents: write
@@ -117,7 +117,7 @@ jobs:
   verify:
     name: verify release
     needs: release
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 10
     permissions:
       contents: read

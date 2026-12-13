@@ -21,7 +21,7 @@ concurrency:
 jobs:
   brand:
     name: brand
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,7 +38,7 @@ jobs:
 
   check:
     name: check
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +91,7 @@ jobs:
 
   actionlint:
     name: actionlint
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,7 +114,7 @@ jobs:
     name: ci
     if: always()
     needs: [brand, check, actionlint]
-    runs-on: boxd
+    runs-on: boxd-public
     timeout-minutes: 5
     steps:
       - name: Verify every required job passed
