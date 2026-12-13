@@ -47,18 +47,18 @@ bun scripts/conformance.mjs
 
 1. Build the release package for your brand (`bun run build -- --brand brands/<id>.json` or download the tagged release assets).
 2. Upload `dist/<id>/store.zip` (or `<brand>-browser-extension-<ver>.zip`). The build automatically strips `manifest.json` `key` and `update_url` and checks permissions against `store/permissions.json`.
-3. Copy the generated store listing, permission justifications, and privacy policy from `dist/<id>/store/` (`listing.md`, `permissions.json`, `privacy-policy.md`).
+3. Copy the generated store listing, permission justifications, and privacy policy from `dist/<id>/store/` (`listing.md`, `permissions.json`, `privacy-policy.md`, published in releases as `<primary>-listing.md`, `<primary>-permissions.json`, `<primary>-privacy-policy.md`).
 
 ### Enterprise policy and unpacked fallback
 
 When store review is pending or managed browsers require pinned rollout:
 
 - **Enterprise policy:** configure Chromium's `ExtensionInstallForcelist` / `ExtensionSettings` policy pointing to your self-hosted update manifest and CRX/unpacked release artifact.
-- **Managed unpacked extension:** unpack `<brand>-browser-unpacked-<ver>.tar.gz` (or `dist/<id>/unpacked/`), verify every file against `extension.json` (`sha256` and `bytes`), launch Chromium with `--load-extension=<dir>`, and pass the derived extension origin (`chrome-extension://<extensionId>`) in the relay's extension-origins allowlist (configured via `relay.envPrefix` in `upstream.pin` + `EXTENSION_ORIGINS`) along with optional `relay-pairing.json` (`{ "code": "...", "port": <port> }`).
+- **Managed unpacked extension:** unpack `<brand>-browser-unpacked-<ver>.tar.gz` (or `dist/<id>/unpacked/`), verify every file against `extension.json` / `<brand>-extension.json` (`sha256` and `bytes`), launch Chromium with `--load-extension=<dir>`, and pass the derived extension origin (`chrome-extension://<extensionId>`) in the relay's extension-origins allowlist (configured via `relay.envPrefix` in `upstream.pin` + `EXTENSION_ORIGINS`) along with optional `relay-pairing.json` (`{ "code": "...", "port": <port> }`).
 
 ## Releases
 
-Tagged releases (`v*` on `master`) are built without signing keys and published with `SHA256SUMS` covering every release asset (`sha256sum -c SHA256SUMS`).
+Tagged releases (`v*` on `master`) are built without signing keys via `node scripts/release.mjs --all`, publishing both the primary brand and neutral white-label proof (`<brand>-browser-extension-<ver>.zip`, `<brand>-browser-unpacked-<ver>.tar.gz`, `<brand>-extension.json`, primary store submission kit files, top-level `extension.json`, schema-1 `release.json`, and bare-name `SHA256SUMS` verified with `sha256sum -c SHA256SUMS`).
 
 ## Licence and attribution
 

@@ -34,7 +34,7 @@ jobs:
       - name: Verify tag is on master
         run: |
           set -euo pipefail
-          git fetch origin master --depth=1 || true
+          git fetch origin master || true
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
             echo "Release tag $GITHUB_REF_NAME ($GITHUB_SHA) must be on master" >&2
             exit 1
@@ -69,22 +69,24 @@ jobs:
           node scripts/brand-guard.mjs
           bun run typecheck
           bun test
-      - name: Package Normal Browser release assets
+      - name: Package release assets for all brands
         run: |
           set -euo pipefail
           node scripts/release.mjs \
-            --brand brands/normal.json \
+            --all \
             --tag "$GITHUB_REF_NAME" \
             --repository "$GITHUB_REPOSITORY" \
+            --commit "$GITHUB_SHA" \
             --out "${RUNNER_TEMP}/release"
           node scripts/brand-guard.mjs --dist dist/normal --brand brands/normal.json
+          node scripts/brand-guard.mjs --dist dist/acme --brand brands/acme.json
       - name: Attest release artifacts
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             ${{ runner.temp }}/release/*.zip
             ${{ runner.temp }}/release/*.tar.gz
-            ${{ runner.temp }}/release/extension.json
+            ${{ runner.temp }}/release/*.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
@@ -99,7 +101,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef350131 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-assets
           path: release
@@ -110,6 +112,7 @@ jobs:
           set -euo pipefail
           (cd release && sha256sum --check SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" release/* \
+            --verify-tag \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
             --notes "Unsigned release per Decision 0034. Verify artifacts with \`sha256sum -c SHA256SUMS\`."
@@ -134,3 +137,14 @@ jobs:
           (cd "$RELEASE" && LC_ALL=C find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort > "${RUNNER_TEMP}/assets")
           awk '{ print $2 }' "$RELEASE/SHA256SUMS" | LC_ALL=C sort > "${RUNNER_TEMP}/named"
           diff -u "${RUNNER_TEMP}/assets" "${RUNNER_TEMP}/named"
+          diff -u "$RELEASE/extension.json" "$RELEASE/normal-extension.json"
+          python3 -c '
+          import json, os
+          d = os.environ["RELEASE"]
+          with open(os.path.join(d, "release.json"), "r", encoding="utf-8") as f:
+              r = json.load(f)
+          assert r["schema"] == 1, f"unexpected schema: {r.get(\"schema\")}"
+          assert r["tag"] == os.environ["GITHUB_REF_NAME"], f"unexpected tag: {r.get(\"tag\")}"
+          assert r["repository"] == os.environ["GITHUB_REPOSITORY"], f"unexpected repo: {r.get(\"repository\")}"
+          assert {"normal", "acme"}.issubset(r["brands"].keys()), f"missing brands: {list(r[\"brands\"].keys())}"
+          '
