@@ -1,7 +1,6 @@
-// The link to the browse relay (ws://127.0.0.1:19988/extension). The relay runs agent sessions
-// for the browse MCP server and the browse CLI (page tools, `execute` scripts, recordings, handoffs) and drives tabs
-// through this extension; this module runs its commands. The wire protocol is in ../agent-relay/protocol.ts,
-// the relay itself in rust/crates/browse-relay/.
+// The link to the local relay. The relay runs agent sessions for the MCP server and CLI
+// (page tools, `execute` scripts, recordings, handoffs) and drives tabs through this extension.
+import { brand } from "../shared/brand"
 import {
   checkoutReloadPrefix,
   extensionProtocolVersion,
@@ -58,7 +57,7 @@ import { ToolbarNotice } from "./toolbar-notice"
 
 export type { AgentBadge }
 
-declare const __OPENCODE_BROWSER_BUILD__: string
+declare const __BROWSER_EXT_BUILD__: string
 
 export function createAgentRelay(input: { changed: (state: AgentRelayState) => void; badgesChanged: () => void }) {
   let starting: Promise<void> | undefined
@@ -124,7 +123,8 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
   const reloadCheckout = async (reason: string, mine: number) => {
     if (chrome.runtime.id !== unpackedExtensionId || !reason.startsWith(checkoutReloadPrefix)) return
     const build = reason.slice(checkoutReloadPrefix.length)
-    if (!(Date.parse(build) > Date.parse(__OPENCODE_BROWSER_BUILD__))) return
+    const currentBuild = typeof __BROWSER_EXT_BUILD__ !== "undefined" ? __BROWSER_EXT_BUILD__ : "1970-01-01T00:00:00.000Z"
+    if (!(Date.parse(build) > Date.parse(currentBuild))) return
     const file = await fetch(chrome.runtime.getURL("build.json"), { cache: "no-store" })
     if (!file.ok || (await file.json()).build !== build) return
     const key = "agentRelayReloadBuild"
@@ -548,7 +548,7 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
       const entries = await ctx.log.entries()
       const manifest = chrome.runtime.getManifest()
       return [
-        "browse diagnostics",
+        `${brand.shortName} diagnostics`,
         `extension: ${manifest.version} (${chrome.runtime.id})`,
         `browser: ${navigator.userAgent}`,
         `relay: ws://${ctx.host}:${ctx.port}/extension, protocol ${extensionProtocolVersion}`,

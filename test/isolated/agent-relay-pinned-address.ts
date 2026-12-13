@@ -5,7 +5,7 @@ import { installChrome, settle } from "../chrome-stub"
 // a browse-range port must keep that pin, and its code must go to 9222. Run by ../isolated.test.ts.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 
 const PINNED_PORT = 9222
 const ADDRESS = `127.0.0.1:${PINNED_PORT}`

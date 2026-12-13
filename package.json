@@ -7,7 +7,7 @@
   "license": "MIT",
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "build": "vite build && vite build -c vite.content.config.ts",
+    "build": "node scripts/build.mjs",
     "dev": "vite build -c vite.content.config.ts --mode development && (vite build -c vite.content.config.ts --watch --mode development & vite build --watch --mode development)",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun test ./test"

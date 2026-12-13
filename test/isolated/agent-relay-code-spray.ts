@@ -6,7 +6,7 @@ import { installChrome, settle } from "../chrome-stub"
 // refuse it, and a refusal spends it. Once the link names the port, the code goes there. Run by ../isolated.test.ts.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 
 const CODE = "0123ABCD"
 const DEFAULT_PORT = 19988

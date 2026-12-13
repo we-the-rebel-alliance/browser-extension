@@ -5,7 +5,7 @@ import { installChrome, settle } from "../chrome-stub"
 // another port while a token for the current one exists. Run by ../isolated.test.ts.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 
 const CODE = "0123ABCD"
 const PROVEN_PORT = 19990

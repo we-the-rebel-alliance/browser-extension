@@ -8,7 +8,7 @@ import { installFakeRelaySocket } from "../relay-stub"
 // relay it creates registers chrome listeners and a WebSocket that must not meet the other files' relays.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 /** This browser's token for the relay, as a code exchange left it. */
 const TOKEN = "test-token-0123456789abcdefghijklmnopqrstuv"
 const PORT = 19907

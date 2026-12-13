@@ -1,4 +1,5 @@
 import { isJsonObject } from "../../agent-relay/protocol"
+import { brand } from "../../shared/brand"
 import type { AgentRelayStatus } from "../../shared/protocol"
 import { ToolbarNotice } from "../toolbar-notice"
 import type { RelayContext } from "./context"
@@ -17,12 +18,12 @@ const pendingClick = (value: unknown): value is PendingClick =>
 export const isUnusableRelay = (state: AgentRelayStatus) =>
   state === "unpaired" || state === "untrusted" || state === "incompatible"
 
-/** The badge for a queued click: the ellipsis says browse has the tab and hasn't handed it to the relay yet. */
+/** The badge for a queued click: the ellipsis says the extension has the tab and hasn't handed it to the relay yet. */
 const queuedBadge = (lending: boolean): AgentBadge => ({
   text: "…",
   title: lending
-    ? "browse is waiting for the relay, which starts when an agent next uses browse. Click again to cancel."
-    : "browse will take this tab back when the relay connects, which happens when an agent next uses browse. Click again to cancel.",
+    ? `${brand.shortName} is waiting for the relay, which starts when an agent next uses ${brand.shortName}. Click again to cancel.`
+    : `${brand.shortName} will take this tab back when the relay connects, which happens when an agent next uses ${brand.shortName}. Click again to cancel.`,
 })
 
 export function createPendingClicks(ctx: RelayContext) {

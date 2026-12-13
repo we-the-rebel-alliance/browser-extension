@@ -6,7 +6,7 @@ import { installChrome, settle } from "../chrome-stub"
 // finds the relay on a fallback port, stores it, and reconnects there. Run by ../isolated.test.ts in its own process.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 
 const BROWSER_PORT = 19990
 const probes: string[] = []

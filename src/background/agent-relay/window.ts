@@ -3,12 +3,12 @@ import { AGENT_WINDOW_KEY as PLACEMENT_KEY } from "../../shared/protocol"
 import { TabCleanup } from "../tab-cleanup"
 import { TIMED_OUT, withTimeout } from "./wire"
 
-// Where agents' new tabs open. By default ("current") in the window the user last focused when it is a normal window
+// Where agents' new tabs open. By default ("current") in the window the user last focused when it is a regular window
 // holding one of the user's tabs, in the background (`active: false`), where the session's tab group keeps them
-// collapsed at the start of the tab strip (agent-groups.ts). Some Chromium browsers keep windows the user never sees,
-// so a minimized or agents-only window is passed over for the normal window with the user's most recently used tab.
+// collapsed at the start of the tab strip (groups.ts). Some Chromium browsers keep windows the user never sees,
+// so a minimized or agents-only window is passed over for the regular window with the user's most recently used tab.
 // The status page offers "separate" instead: one window of the agents' own, created unfocused and placed beside the
-// user's window. The relay can override the setting per tab (OPENCODE_BROWSER_AGENT_WINDOW). Changing it affects new
+// user's window. The relay can override the setting per tab via environment override. Changing it affects new
 // tabs only. Tabs the user lends agents stay where they are.
 //
 // A task can also say where it goes, before the setting. An agent asks for a new window for one task (`newWindow`),
@@ -16,7 +16,7 @@ import { TIMED_OUT, withTimeout } from "./wire"
 // whose label already has open tabs goes in the window of the one the user used last (the relay sends their ids as
 // `follow`), whichever setting is chosen: a task the user moved to a window of its own keeps going there, and with
 // "separate" a task's tabs stay in the agent window unless the user moves them. The relay sends no `follow` while
-// OPENCODE_BROWSER_AGENT_WINDOW fixes the placement. The window ids a label spans come back (`windows`), so the agent
+// a relay environment override fixes the placement. The window ids a label spans come back (`windows`), so the agent
 // can ask the user when they are in several.
 //
 // Nothing here focuses a window: chrome.windows.create with `focused: false` shows the window inactive, and new tabs
@@ -58,7 +58,7 @@ export type Opened = {
   readonly rule: WindowRule
   /** getLastFocused's answer in the "current" placement: "id=7 focused=false state=normal", "failed" or "timed out". */
   readonly lastFocused?: string
-  /** Normal windows getAll found, when it ran. */
+  /** Regular windows getAll found, when it ran. */
   readonly normalWindows?: number
   /** With `follow`: the windows the label's tabs are in that the tab could go to, the one it went to first. */
   readonly windows?: readonly number[]

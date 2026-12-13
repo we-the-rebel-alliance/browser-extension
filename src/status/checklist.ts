@@ -1,6 +1,7 @@
 // The onboarding page's checklist (onboarding.tsx): connect an agent, then try it. Each step is done, the one to do
 // now, or not reached yet; the page shows the first that isn't done as active.
 import type { AgentRelayState } from "../shared/protocol"
+import { brand } from "../shared/brand"
 
 export type StepState = "done" | "active" | "upcoming"
 
@@ -32,4 +33,4 @@ export function checklist(input: ChecklistInput): Checklist {
   return { agent, tryIt, finished: agent === "done" && tryIt === "done" }
 }
 
-export const TRY_PROMPT = "Open news.ycombinator.com and tell me the top story"
+export const TRY_PROMPT = brand.copy.agentTryPrompt

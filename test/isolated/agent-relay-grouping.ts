@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, setSystemTime, test } from "bun:test"
+import { brand } from "../../src/shared/brand"
 import { installChrome, settle, type StubEvent } from "../chrome-stub"
 import { installFakeRelaySocket } from "../relay-stub"
 
@@ -9,7 +10,7 @@ import { installFakeRelaySocket } from "../relay-stub"
 // reading and writing them (settings.get / settings.set). Run by ../isolated.test.ts in a process of its own.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 /** This browser's token for the relay, as a code exchange left it. */
 const TOKEN = "test-token-0123456789abcdefghijklmnopqrstuv"
 const PORT = 19908
@@ -355,7 +356,7 @@ describe("grouping: one shared group for all agents (default)", () => {
       await until(() => stub.state.notifications.size === 1)
       expect(stub.state.notificationCreates).toBe(1)
       expect([...stub.state.notifications.entries()]).toEqual([
-        ["opencode-browser-debugging-bar", expect.objectContaining({ title: "browse stopped using your tabs" })],
+        [`${brand.id}-browser-debugging-bar`, expect.objectContaining({ title: `${brand.shortName} stopped using your tabs` })],
       ])
     } finally {
       setSystemTime()
@@ -563,7 +564,7 @@ describe("toolbar clicks that can't attach", () => {
     expect(stub.state.notifications.size).toBe(0)
     await failedAttach(userTab, "Cannot access a chrome:// URL")
     await until(() => stub.state.notifications.size === 1)
-    expect(notice()?.message).toBe("browse can't use this page. Browsers don't let extensions control their own pages or the extension store.")
+    expect(notice()?.message).toBe(`${brand.shortName} can't use this page. Browsers don't let extensions control their own pages or the extension store.`)
   })
 
   test("a chrome:// tab Chrome dropped from the debugger still sends a connected take-back", async () => {

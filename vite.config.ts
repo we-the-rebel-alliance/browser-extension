@@ -1,26 +1,42 @@
-import { defineConfig } from "vite"
+import { defineConfig, type Plugin } from "vite"
 import solid from "vite-plugin-solid"
 import { fileURLToPath } from "node:url"
+import { buildThemeCss, loadBrand } from "./scripts/brand-util.mjs"
 
-// The extension is loaded unpacked from dist/. The service worker must keep a stable name for the
-// manifest; everything else is content-hashed.
+const brandFile = process.env.BROWSER_BRAND_FILE
+const activeBrand = brandFile ? loadBrand(brandFile) : undefined
+
+function brandHtmlPlugin(): Plugin {
+  return {
+    name: "brand-html",
+    transformIndexHtml(html, ctx) {
+      if (!activeBrand) return html
+      let title = activeBrand.copy.welcomeTitle
+      if (ctx.filename.endsWith("onboarding.html")) title = activeBrand.copy.onboardingTitle
+      else if (ctx.filename.endsWith("settings.html")) title = activeBrand.copy.settingsTitle
+      const themed = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+      if (ctx.filename.endsWith("welcome.html")) return themed
+      return themed.replace("</head>", `  <style id="brand-theme">${buildThemeCss(activeBrand)}</style>\n  </head>`)
+    },
+  }
+}
+
+const outDir = process.env.BROWSER_OUT_DIR ?? "dist"
+const buildStamp = process.env.BROWSER_EXT_BUILD ?? new Date().toISOString()
+
+// The extension service worker must keep a stable name for manifest.json; everything else is content-hashed.
 export default defineConfig(({ mode }) => ({
-  // Identifies this build in the relay's log and status, so install can tell whether a reload took effect. The CLI's
-  // build passes its own stamp so it can record it next to the copied extension.
-  // OPENCODE_BROWSER_TEST_HOOKS=1 builds the stress harness's hooks in (src/background/index.ts); without it they're
-  // compiled out, so a release never carries them.
   define: {
-    __OPENCODE_BROWSER_BUILD__: JSON.stringify(process.env.OPENCODE_BROWSER_BUILD ?? new Date().toISOString()),
-    __OPENCODE_BROWSER_TEST_HOOKS__: JSON.stringify(process.env.OPENCODE_BROWSER_TEST_HOOKS === "1"),
+    __BROWSER_EXT_BUILD__: JSON.stringify(buildStamp),
+    __BROWSER_EXT_TEST_HOOKS__: JSON.stringify(process.env.BROWSER_EXT_TEST_HOOKS === "1"),
+    ...(activeBrand ? { __BRAND_CONFIG__: JSON.stringify(activeBrand) } : {}),
   },
-  // The onboarding and settings pages are Solid, with @opencode/ui; everything they use is bundled (MV3 runs no
-  // remote code).
-  plugins: [solid()],
+  plugins: [solid(), brandHtmlPlugin()],
   root: fileURLToPath(new URL(".", import.meta.url)),
   publicDir: "public",
   base: "./",
   build: {
-    outDir: "dist",
+    outDir,
     emptyOutDir: true,
     target: "chrome130",
     minify: mode !== "development",

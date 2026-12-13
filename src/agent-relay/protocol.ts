@@ -1,6 +1,5 @@
-// The extension side of the browse relay's protocol (version 3). The Rust relay
-// (rust/crates/browse-relay/src/protocol.rs) runs agent sessions for the browse MCP server and CLI, and drives tabs
-// through this extension. Checked for parity with Rust by scripts/release-check.ts.
+// The extension side of protocol v3 for the browser relay.
+import { brand } from "../shared/brand"
 
 type JsonPrimitive = string | number | boolean | null
 type JsonValue = JsonPrimitive | JsonValue[] | { readonly [key: string]: JsonValue }
@@ -19,24 +18,24 @@ export const extensionCapabilityTabPages = "tab-pages"
 /** The extension answers `net.quiet`: whether an agent tab's network went quiet in the 5 s after its document committed. */
 export const extensionCapabilityNetQuiet = "net-quiet"
 
-export const unpackedExtensionId = "afeafocngkodbmaipcngoamamfmekgfo"
-export const unpackedReloadAdvice = "Reload browse on your browser's extensions page (↻)."
+export const unpackedExtensionId = brand.unpackedExtensionId ?? ""
+export const unpackedReloadAdvice = `Reload ${brand.shortName} on your browser's extensions page (↻).`
 // A close reason, not an RPC. Older workers just see extension-older; newer workers verify the build locally.
 export const checkoutReloadPrefix = "Extension protocol incompatible: extension-older; reload "
 
-/** The relay's default port (rust/crates/browse-relay/src/protocol.rs DEFAULT_PORT). */
-export const defaultRelayPort = 19988
+/** The active brand's default relay port. */
+export const defaultRelayPort = brand.defaultPort
 
-/**
- * The ports an unpinned relay falls back to when another program holds 19988, in the order it tries them. Must match
- * rust/crates/browse-relay/src/protocol.rs FALLBACK_PORTS (19989 is Browser Control's, so it is skipped there and here).
- */
-export const relayFallbackPorts = [19990, 19991, 19992, 19993, 19994, 19995, 19996, 19997] as const
+/** Standard protocol-v3 relay candidate ports (19989 is reserved for Browser Control). */
+const standardRelayPorts = [19988, 19990, 19991, 19992, 19993, 19994, 19995, 19996, 19997] as const
 
-/** Every port a browse relay can listen on, in the order the extension dials and scans them. */
+/** The fallback ports an unpinned relay may bind to, in dial order after the brand's default port. */
+export const relayFallbackPorts: readonly number[] = standardRelayPorts.filter((port) => port !== defaultRelayPort)
+
+/** Every port a relay can listen on, in the order the extension dials and scans them. */
 export const relayPorts: readonly number[] = [defaultRelayPort, ...relayFallbackPorts]
 
-/** A port that can be a browse relay's: the default or a fallback. Anything else is ignored as a pairing hint. */
+/** A port that can be a relay's: the default or a fallback. Anything else is ignored as a pairing hint. */
 export const relayPortHint = (value: unknown): number | undefined =>
   typeof value === "number" && relayPorts.includes(value) ? value : undefined
 

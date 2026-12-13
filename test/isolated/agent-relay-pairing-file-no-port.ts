@@ -5,7 +5,7 @@ import { installChrome, settle } from "../chrome-stub"
 // back to 19988. Run by ../isolated.test.ts.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 
 const CODE = "0123ABCD"
 const PORT = 19990

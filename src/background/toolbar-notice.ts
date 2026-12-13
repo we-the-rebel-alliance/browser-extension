@@ -1,4 +1,5 @@
 export * as ToolbarNotice from "./toolbar-notice"
+import { brand } from "../shared/brand"
 
 // A toolbar click that can't attach says why with the system notification handoffs use. The page can't carry the
 // message: the pages this happens on (the Web Store, chrome://, file pages without file access) refuse the page script
@@ -6,7 +7,7 @@ export * as ToolbarNotice from "./toolbar-notice"
 // tab as an agent's after Chrome dropped its debugger (a navigation to chrome://, say) and the button must stay a kill
 // switch; a failed attach is classified then. Only a click that would queue offline is screened before it is queued.
 
-const PREFIX = "opencode-browser-toolbar:"
+const PREFIX = `${brand.id}-browser-toolbar:`
 /** How long a click's attach may take to answer (the relay gives it 10 s) before the mark is dropped. */
 const CLICK_TTL_MS = 15_000
 /** Clicked tabs whose attach hasn't answered, so its failure can be shown rather than only returned to the relay. */
@@ -14,14 +15,14 @@ const clicked = new Map<number, ReturnType<typeof setTimeout>>()
 
 type Blocked = "file" | "page"
 const MESSAGES: Record<Blocked, string> = {
-  file: "browse can't use this file. Turn on “Allow access to file URLs” for browse on its details page in chrome://extensions, then click the toolbar button again.",
-  page: "browse can't use this page. Browsers don't let extensions control their own pages or the extension store.",
+  file: `${brand.shortName} can't use this file. Turn on “Allow access to file URLs” for ${brand.shortName} on its details page in chrome://extensions, then click the toolbar button again.`,
+  page: `${brand.shortName} can't use this page. Browsers don't let extensions control their own pages or the extension store.`,
 }
 
 /** Documents `chrome.debugger` refuses: browser internals, other extensions, and the Chrome Web Store. */
 const INTERNAL = /^(?:chrome|chrome-untrusted|chrome-extension|chrome-search|devtools|edge|brave|opera|vivaldi):/i
 const STORE = /^https:\/\/(?:chromewebstore\.google\.com|chrome\.google\.com\/webstore)(?:[/?#]|$)/i
-/** browse's own pages aren't a page an agent could use, but "browse can't use this page" would be confusing there. */
+/** Own extension pages aren't a page an agent could use, but showing an unavailable notice there would be confusing. */
 const OWN = chrome.runtime.getURL("")
 
 /** Whether a click can't lend this tab; when it can't, the user is told why and the reason is returned. */
@@ -32,7 +33,7 @@ export async function unavailable(tabId: number): Promise<Blocked | undefined> {
   return blocked
 }
 
-/** Why Chrome won't let browse use this page, when it's a kind with advice of its own. */
+/** Why Chrome won't let the extension use this page, when it's a kind with advice of its own. */
 async function classify(url: string | undefined): Promise<Blocked | undefined> {
   if (!url || url.startsWith(OWN)) return undefined
   if (url.startsWith("file://")) {
@@ -73,9 +74,9 @@ export async function failed(tabId: number, error: unknown) {
   if (blocked) return show(tabId, MESSAGES[blocked])
   const text = error instanceof Error ? error.message : String(error)
   if (/another debugger/i.test(text))
-    return show(tabId, "browse couldn't use this tab: another debugger (DevTools or another extension) is attached to it. Close that, then click the toolbar button again.")
+    return show(tabId, `${brand.shortName} couldn't use this tab: another debugger (DevTools or another extension) is attached to it. Close that, then click the toolbar button again.`)
   const reason = text.replace(/^Could not attach to this tab:\s*/i, "").trim()
-  await show(tabId, `browse couldn't use this tab: ${/[.!?]$/.test(reason) ? reason : `${reason}.`}`)
+  await show(tabId, `${brand.shortName} couldn't use this tab: ${/[.!?]$/.test(reason) ? reason : `${reason}.`}`)
 }
 
 /** Drops a click's mark and its notification: the tab attached, or it went away. */
@@ -96,7 +97,7 @@ async function show(tabId: number, message: string) {
     .create(PREFIX + tabId, {
       type: "basic",
       iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
-      title: "browse",
+      title: brand.shortName,
       message,
       requireInteraction: true,
       priority: 2,

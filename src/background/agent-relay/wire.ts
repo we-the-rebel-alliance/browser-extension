@@ -1,4 +1,5 @@
 import { isJsonObject, type JsonObject } from "../../agent-relay/protocol"
+import { brand } from "../../shared/brand"
 import { autoUpdateMode, BROWSER_NAME_KEY, relayInstallMethods, type RelayAutoUpdate, type RelayUpdateFailure } from "../../shared/protocol"
 import type { createAgentRelayLog } from "./log"
 import type { ecdhKeyPair, PairingCode } from "../pairing"
@@ -46,9 +47,9 @@ export const TOKENS_KEY = "agentRelayTokens"
 export const SPENT_KEY = "agentRelaySpentCodes"
 /** Written next to the manifest by `install` for unpacked builds: a one-time code (cli/src/browser-pairing.ts). */
 export const PAIRING_FILE = "relay-pairing.json"
-export const ALARM = "opencode-browser-relay"
+export const ALARM = `${brand.id}-browser-relay`
 // Relay tab groups end with this marker, which Chrome renders without width: they read like the session
-// groups ("opencode", or the agent session's name) but stay distinguishable for cleanup. The shared group (the
+// groups (the agent session's name) but stay distinguishable for cleanup. The shared group (the
 // "One shared group for all agents" setting) ends with it twice.
 export const GROUP_MARKER = "\u2063"
 export const SHARED_MARKER = GROUP_MARKER + GROUP_MARKER
@@ -84,10 +85,10 @@ export const DETACHED_COMMAND = /Detached while handling command/i
  * may have run. A caller whose command only reads the page can retry it (INTERRUPTED_COMMAND in snapshot.rs).
  */
 export const INTERRUPTED_COMMAND =
-  "was cut off when another extension's UI took the debugger; browse is attached again but didn't send it twice, since it may already have run. Check the page before retrying."
+  `was cut off when another extension's UI took the debugger; ${brand.shortName} is attached again but didn't send it twice, since it may already have run. Check the page before retrying.`
 /** Followed by the tab's current url; the relay reads it from there (NAVIGATE_DETACHED in relay.rs). */
 export const NAVIGATE_DETACHED = "Navigation detached the debugger; the tab is at "
-export const ATTACHED_TITLE = "browse · Agents can use this tab. Click to stop."
+export const ATTACHED_TITLE = brand.attachedTitle
 
 export const CLOSE_CODES: Record<number, string> = {
   1000: "normal",
@@ -134,9 +135,10 @@ export function serialize(message: JsonObject) {
   return new TextEncoder().encode(data).byteLength <= MAX_MESSAGE ? data : undefined
 }
 
-/** How a handoff notification names the agent: its session's chosen name, else "An agent". */
+/** How a handoff notification names the agent: its session's chosen name, else generic fallback. */
 export function sessionName(sessionId?: string) {
-  return autoNamed(sessionId) ? "An agent" : `Agent “${sessionId!.trim()}”`
+  const fallback = brand.copy.tabGroupSessionFallback
+  return autoNamed(sessionId) ? `An ${fallback.toLowerCase()}` : `${fallback} “${sessionId!.trim()}”`
 }
 
 /** Session ids the relay or MCP server made up (mcp-1a2b3c4d, oc-ses_..., quiet-falcon-333), rather than an agent's chosen name. */
@@ -150,8 +152,9 @@ export function autoNamed(sessionId: string | undefined) {
  */
 export function groupTitle(sessionId: string | undefined, url?: string) {
   const host = url && /^https?:/.test(url) ? new URL(url).hostname.replace(/^www\./, "") : undefined
+  const fallback = brand.copy.tabGroupSessionFallback
   // Never ending in the marker itself, which would read as the shared group.
-  const name = autoNamed(sessionId) ? (host ? `Agent · ${host}` : "Agent") : sessionId!.trim().replace(/\u2063+$/, "")
+  const name = autoNamed(sessionId) ? (host ? `${fallback} · ${host}` : fallback) : sessionId!.trim().replace(/\u2063+$/, "")
   return `${name.length > 28 ? `${name.slice(0, 27)}…` : name}${GROUP_MARKER}`
 }
 
@@ -159,9 +162,9 @@ export function ownedGroup(title: string | undefined) {
   return !!title?.endsWith(GROUP_MARKER)
 }
 
-/** The shared group's title: "Agents · 3", for every agent's tabs in its window. */
+/** The shared group's title: "<sharedName> · 3", for every agent's tabs in its window. */
 export function sharedTitle(count: number) {
-  return `Agents · ${count}${SHARED_MARKER}`
+  return `${brand.copy.tabGroupSharedName} · ${count}${SHARED_MARKER}`
 }
 
 export function sharedGroup(title: string | undefined) {

@@ -2,6 +2,7 @@
 // and shared status UI helpers.
 import { createSignal, For, onCleanup, Show, type JSX } from "solid-js"
 import { Button } from "./components"
+import { brand, paletteVars } from "../shared/brand"
 import {
   STATUS_PORT,
   type AgentRelayState,
@@ -11,10 +12,17 @@ import {
 import { richParts } from "./describe"
 import "./pages.css"
 
-/** Dark theme by default, unless the system asks for light. */
+/** Applies the brand's dark/light palette tokens and tracks system color scheme preference. */
 export function applyColorScheme() {
   const light = matchMedia("(prefers-color-scheme: light)")
-  const apply = () => (document.documentElement.dataset.colorScheme = light.matches ? "light" : "dark")
+  const apply = () => {
+    const scheme = light.matches ? "light" : "dark"
+    document.documentElement.dataset.colorScheme = scheme
+    const vars = paletteVars(brand.theme[scheme])
+    for (const [key, value] of Object.entries(vars)) {
+      document.documentElement.style.setProperty(key, value)
+    }
+  }
   apply()
   light.addEventListener("change", apply)
 }
@@ -103,12 +111,12 @@ export function CopyBox(props: { text: string; label?: string }) {
   )
 }
 
-/** The browse mark and name, with an optional page name and something on the right. */
+/** The brand mark and name, with an optional page name and something on the right. */
 export function Brand(props: { page?: string; end?: JSX.Element }) {
   return (
     <header class="brand">
       <img src="/icons/icon-48.png" width="24" height="24" alt="" />
-      <span class="brand-name">browse</span>
+      <span class="brand-name">{brand.shortName}</span>
       <Show when={props.page}>
         <span class="brand-page">{props.page}</span>
       </Show>

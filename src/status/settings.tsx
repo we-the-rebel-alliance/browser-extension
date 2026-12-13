@@ -7,6 +7,7 @@
 import { createSignal, Show, type JSX } from "solid-js"
 import { render } from "solid-js/web"
 import { Button, Icon, Select, showToast, Switch, TextInput, Toast, Tooltip } from "./components"
+import { brand } from "../shared/brand"
 import {
   AGENT_DIAGNOSTICS,
   AGENT_GROUPING_KEY,
@@ -127,7 +128,7 @@ function Settings() {
         <Show when={state()?.update}>
           {(update) => (
             <div class="status-update">
-              <p class="status-sub">{capitalized(update().summary)}. Run this in a terminal, or ask your agent to update browse:</p>
+              <p class="status-sub">{capitalized(update().summary)}. Run this in a terminal, or ask your agent to update {brand.cli.name}:</p>
               <CopyBox text={update().command} />
             </div>
           )}
@@ -158,7 +159,7 @@ function Settings() {
         <Row
           label="Open agent tabs in a separate window"
           description="Off: they open in the background of the window you're using."
-          fixedBy={state()?.overrides?.agentWindow && "OPENCODE_BROWSER_AGENT_WINDOW"}
+          fixedBy={state()?.overrides?.agentWindow && "relay environment"}
         >
           <Switch
             hideLabel
@@ -198,7 +199,7 @@ function Settings() {
         <Row
           label="Human-like input"
           description="Curved mouse paths, paced typing and scrolling. Off is faster, but easier for sites to flag as a bot."
-          fixedBy={state()?.overrides?.humanInput && "OPENCODE_BROWSER_HUMAN_INPUT"}
+          fixedBy={state()?.overrides?.humanInput && "relay environment"}
         >
           <Switch
             hideLabel
@@ -248,11 +249,10 @@ function Settings() {
       <Show when={selfUpdatingInstall(state()?.autoUpdate) && state()?.autoUpdate}>
         {(autoUpdate) => (
           <Section title="Updates">
-            {/* Off only tells: the relay keeps checking and these pages say when browse is out of date. Turning updates off
-                altogether is left to OPENCODE_BROWSER_AUTO_UPDATE. */}
+            {/* Off only tells: the relay keeps checking and these pages say when the CLI is out of date. */}
             <Row
               label="Automatic updates"
-              description={[updateFacts(autoUpdate()), "Off: browse tells you here when a new version is out."].filter(Boolean).join(" ")}
+              description={[updateFacts(autoUpdate()), `Off: ${brand.shortName} tells you here when a new version is out.`].filter(Boolean).join(" ")}
               fixedBy={autoUpdate().overriddenBy}
             >
               <Switch
@@ -296,7 +296,7 @@ function Settings() {
             </Show>
             <RelayForm relay={relay} />
             <p class="row-desc">
-              <Rich text="The relay runs on this computer unless your agent runs on another one: run `browse set hostname 0.0.0.0` there, then enter that computer's Tailscale IP or name. A pairing code is only needed for a new relay, or after this browser was unpaired: run `browse pair` on the relay's computer. It works once, within 10 minutes." />
+              <Rich text={`The relay runs on this computer unless your agent runs on another one: run \`${brand.cli.name} set hostname 0.0.0.0\` there, then enter that computer's Tailscale IP or name. A pairing code is only needed for a new relay, or after this browser was unpaired: run \`${brand.cli.name} pair\` on the relay's computer. It works once, within 10 minutes.`} />
             </p>
             <div class="actions">
               <Button variant="neutral" icon="refresh" onClick={reconnect}>
@@ -323,8 +323,8 @@ function Settings() {
       </section>
 
       <footer class="settings-foot">
-        Agents open their own tabs. To share one of yours, click the browse button on it. The debugging bar's button
-        (Cancel or OK) disconnects browse from every tab; click the browse button on a tab to lend it again.
+        Agents open their own tabs. To share one of yours, click the {brand.shortName} button on it. The debugging bar's button
+        (Cancel or OK) disconnects {brand.shortName} from every tab; click the {brand.shortName} button on a tab to lend it again.
       </footer>
       <Toast.Region />
     </main>
@@ -393,12 +393,16 @@ function Row(props: { label: string; description?: string; fixedBy?: string; chi
             <Tooltip
               placement="top"
               value={
-                <>
-                  Set by <code>{variable()}</code> on the relay. Unset it there to change this here.
-                </>
+                variable() === "relay environment" ? (
+                  <>Set by the relay environment. Unset it there to change this here.</>
+                ) : (
+                  <>
+                    Set by <code>{variable()}</code> on the relay. Unset it there to change this here.
+                  </>
+                )
               }
             >
-              <span class="row-fixed" tabIndex={0} aria-label={`Set by ${variable()} on the relay`}>
+              <span class="row-fixed" tabIndex={0} aria-label={variable() === "relay environment" ? "Set by the relay environment" : `Set by ${variable()} on the relay`}>
                 <Icon name="info" />
               </span>
             </Tooltip>
@@ -440,16 +444,16 @@ function statusDetail(state: AgentRelayState | undefined) {
       return state.browser ? `\`${state.browser.id}\` is how agents call this browser.` : "No agent is using a tab yet."
     case "offline":
       return remote
-        ? "It starts the first time an agent there uses the browse tools."
-        : "The relay starts the first time an agent uses the browse tools."
+        ? `It starts the first time an agent there uses the ${brand.shortName} tools.`
+        : `The relay starts the first time an agent uses the ${brand.shortName} tools.`
     case "conflict":
-      return "Close browse in the other browser or profile, then reconnect."
+      return `Close ${brand.shortName} in the other browser or profile, then reconnect.`
     case "incompatible":
-      return "Update this extension and the browse CLI on this computer."
+      return `Update this extension and the ${brand.cli.name} CLI on this computer.`
     case "unpaired":
       return "Until it's paired, no agent can use this browser."
     case "untrusted":
-      return "Enter a new code from `browse pair` on the relay's computer."
+      return `Enter a new code from \`${brand.cli.name} pair\` on the relay's computer.`
     default:
       return undefined
   }
@@ -471,5 +475,6 @@ function updateFacts(autoUpdate: NonNullable<AgentRelayState["autoUpdate"]>) {
     .join(" ")
 }
 
+document.title = brand.copy.settingsTitle
 applyColorScheme()
 render(() => <Settings />, document.getElementById("root")!)

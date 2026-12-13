@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test"
+import { brand } from "../src/shared/brand"
 import { installChrome, settle, type StubEvent } from "./chrome-stub"
 
 // The status page's "Close tabs agents haven't touched for" setting (tab-cleanup.ts): 10 minutes by default, 30, 60,
@@ -15,7 +16,7 @@ afterAll(() => {
   Date.now = realNow
 })
 
-const ALARM = "opencode-browser-tab-cleanup"
+const ALARM = `${brand.id}-browser-tab-cleanup`
 const MARKER = "\u2063"
 const alarm = () => (chrome.alarms.onAlarm as unknown as StubEvent).emit({ name: ALARM })
 const guarded = new Set<number>()

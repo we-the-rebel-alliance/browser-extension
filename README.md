@@ -54,7 +54,7 @@ bun scripts/conformance.mjs
 When store review is pending or managed browsers require pinned rollout:
 
 - **Enterprise policy:** configure Chromium's `ExtensionInstallForcelist` / `ExtensionSettings` policy pointing to your self-hosted update manifest and CRX/unpacked release artifact.
-- **Managed unpacked extension:** unpack `<brand>-browser-unpacked-<ver>.tar.gz` (or `dist/<id>/unpacked/`), verify every file against `extension.json` (`sha256` and `bytes`), launch Chromium with `--load-extension=<dir>`, and pass the derived extension origin (`OPENCODE_BROWSER_EXTENSION_ORIGINS=chrome-extension://<extensionId>`) and optional `relay-pairing.json` (`{ "code": "...", "port": <port> }`) to the relay.
+- **Managed unpacked extension:** unpack `<brand>-browser-unpacked-<ver>.tar.gz` (or `dist/<id>/unpacked/`), verify every file against `extension.json` (`sha256` and `bytes`), launch Chromium with `--load-extension=<dir>`, and pass the derived extension origin (`chrome-extension://<extensionId>`) in the relay's extension-origins allowlist (configured via `relay.envPrefix` in `upstream.pin` + `EXTENSION_ORIGINS`) along with optional `relay-pairing.json` (`{ "code": "...", "port": <port> }`).
 
 ## Releases
 

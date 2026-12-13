@@ -6,7 +6,7 @@ import { installChrome, settle } from "../chrome-stub"
 // must skip the port that just failed its proof and move to the real one. Run by ../isolated.test.ts.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 
 const SPOOF_PORT = 19990
 const REAL_PORT = 19991

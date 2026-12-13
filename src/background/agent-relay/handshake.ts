@@ -1,3 +1,4 @@
+import { brand } from "../../shared/brand"
 import {
   defaultRelayPort,
   extensionCapabilityKeepOpen,
@@ -55,7 +56,7 @@ import {
   type Handshake,
 } from "./wire"
 
-declare const __OPENCODE_BROWSER_BUILD__: string
+declare const __BROWSER_EXT_BUILD__: string
 
 /** A tab's ownership lookup must not hold `ready` on a hung storage read. */
 const OWNER_TIMEOUT_MS = 2_000
@@ -251,7 +252,7 @@ export function createRelayHandshake(
         method: "hello",
         params: {
           version: chrome.runtime.getManifest().version,
-          build: __OPENCODE_BROWSER_BUILD__,
+          build: typeof __BROWSER_EXT_BUILD__ !== "undefined" ? __BROWSER_EXT_BUILD__ : "dev",
           protocolVersion: extensionProtocolVersion,
           // Optional additions an older relay ignores. `tab-release` keeps an agent tab open (and on idle cleanup)
           // when a relay releases it instead of closing it. `tab-windows` places a new tab by `newWindow`, `beside`
@@ -266,7 +267,7 @@ export function createRelayHandshake(
             extensionCapabilityNetQuiet,
           ],
           profileId: profile.id,
-          profileName: profile.name ?? "browse",
+          profileName: profile.name ?? brand.id,
           // What agents call this browser: the name set on the status page, else the relay names it from these
           // and the computer ("Chrome on MacBook").
           browser: browserBrand(),
@@ -542,9 +543,9 @@ export function createRelayHandshake(
     ctx.log.add("pairing.link")
     const stored = await chrome.storage.local.get([RELAY_ADDRESS_KEY, PAIRING_KEY])
     const saved = relayAddress(stored[RELAY_ADDRESS_KEY])
-    // A link with no browse-range port is still for this computer. Keep a saved loopback address only when it pins a
-    // port outside the relay range (OPENCODE_BROWSER_PORT=9222, say): that browser is deliberately pinned there. Every
-    // other address (remote, or an in-range loopback) is cleared so the link dials its port or 19988.
+    // A link with no relay-range port is still for this computer. Keep a saved loopback address only when it pins a
+    // port outside the relay range (for example 9222): that browser is deliberately pinned there. Every
+    // other address (remote, or an in-range loopback) is cleared so the link dials its port or the default port.
     const keepPinned = port === undefined && saved?.host === "127.0.0.1" &&
       saved.port !== undefined && !relayPorts.includes(saved.port)
     const address = keepPinned ? stored[RELAY_ADDRESS_KEY] as string : ""

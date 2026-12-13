@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { brand } from "../src/shared/brand"
 import { cliUpdateNotice, selfUpdatingInstall, type RelayAutoUpdate } from "../src/shared/protocol"
 import { relayAutoUpdate } from "../src/background/agent-relay/wire"
 import { cliUpdateText } from "../src/status/describe"
@@ -43,7 +44,7 @@ describe("cliUpdateNotice", () => {
   test("mentions updates that are notify-only or off", () => {
     expect(cliUpdateNotice({ ...base, install: "npm", mode: "notify", effective: "notify" }, NOW)).toMatchObject({
       reason: "mode",
-      command: "npm install -g @opencode/browse@latest",
+      command: brand.cli.updateNpmCommand,
     })
     expect(cliUpdateNotice({ ...base, install: "npm", mode: "off", effective: "off" }, NOW)).toMatchObject({ reason: "mode" })
     // An environment override can turn off what the stored mode says.
@@ -53,7 +54,7 @@ describe("cliUpdateNotice", () => {
   test("mentions installs that can't update themselves", () => {
     expect(cliUpdateNotice({ ...base, install: "npx", effective: "off" }, NOW)).toMatchObject({
       reason: "install",
-      command: "npx @opencode/browse@latest install",
+      command: brand.cli.updateNpxCommand,
     })
     expect(cliUpdateNotice({ ...base, install: "other", effective: "off" }, NOW)).toMatchObject({ reason: "install", command: "browse update" })
     expect(cliUpdateNotice({ ...base, install: "other", cli: "node /src/cli.mjs", effective: "off" }, NOW)).toMatchObject({
@@ -86,7 +87,7 @@ describe("cliUpdateNotice", () => {
   test("uses the relay's command for a binary install and names the version plainly", () => {
     const notice = cliUpdateNotice({ ...base, cli: "/opt/browse/bin/browse", mode: "notify", effective: "notify" }, NOW)!
     expect(notice.command).toBe("/opt/browse/bin/browse update")
-    expect(cliUpdateText(notice)).toBe("browse 0.0.16 is out of date (0.0.17 is out). Run `/opt/browse/bin/browse update`.")
+    expect(cliUpdateText(notice)).toBe(`${brand.cli.name} 0.0.16 is out of date (0.0.17 is out). Run \`/opt/browse/bin/browse update\`.`)
   })
 })
 

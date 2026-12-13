@@ -7,7 +7,7 @@ import { installFakeRelaySocket } from "../relay-stub"
 // with given id" for (#153). Run by ../isolated.test.ts in a process of its own.
 
 const stub = installChrome()
-;(globalThis as { __OPENCODE_BROWSER_BUILD__?: string }).__OPENCODE_BROWSER_BUILD__ = "test"
+;(globalThis as { __BROWSER_EXT_BUILD__?: string }).__BROWSER_EXT_BUILD__ = "test"
 const TOKEN = "test-token-0123456789abcdefghijklmnopqrstuv"
 const PORT = 19909
 const socket = installFakeRelaySocket({ port: PORT, token: TOKEN })

@@ -1,6 +1,7 @@
 // The relay address and pairing code form, on both pages: saves them, reconnects, and says how it went.
 import { createEffect, createSignal, Show } from "solid-js"
 import { Button, Field, TextInput } from "./components"
+import { brand } from "../shared/brand"
 import { relayResultText, relayResultTone, type RelayResult } from "./describe"
 import { Note, Rich, type Relay } from "./ui"
 
@@ -12,7 +13,7 @@ export function RelayForm(props: { relay: Relay; help?: boolean; remote?: boolea
   const [pending, setPending] = createSignal(false)
   const [result, setResult] = createSignal<RelayResult>()
 
-  // The field shows where the extension connects (the port the worker found a relay on, else localhost:19988),
+  // The field shows where the extension connects (the port the worker found a relay on, else default port),
   // unless the user is editing it.
   createEffect(() => {
     const relay = props.relay.state()?.relay
@@ -55,7 +56,7 @@ export function RelayForm(props: { relay: Relay; help?: boolean; remote?: boolea
               setEdited(true)
               setAddress(event.currentTarget.value)
             }}
-            placeholder={props.remote ? "100.64.0.1 or devbox" : "localhost:19988"}
+            placeholder={props.remote ? "100.64.0.1 or devbox" : `localhost:${brand.defaultPort}`}
             autocomplete="off"
             spellcheck={false}
           />
@@ -75,7 +76,7 @@ export function RelayForm(props: { relay: Relay; help?: boolean; remote?: boolea
       </div>
       <Show when={props.help}>
         <p class="hint">
-          <Rich text="On the agent's computer, run `browse set hostname 0.0.0.0` and `browse pair`, then enter that computer's Tailscale IP or name and the code it prints. The code works once, within 10 minutes." />
+          <Rich text={`On the agent's computer, run \`${brand.cli.name} set hostname 0.0.0.0\` and \`${brand.cli.name} pair\`, then enter that computer's Tailscale IP or name and the code it prints. The code works once, within 10 minutes.`} />
         </p>
       </Show>
       <div class="actions">

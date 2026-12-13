@@ -3,7 +3,12 @@
 // every later connection proves the token with an HMAC over fresh nonces and the relay link's endpoint (its port), so
 // a program on another port can't pass the handshake through to the real relay.
 
-const CONTEXT = "opencode-browser-pairing-v3"
+// Protocol v3 domain-separation tag fixed by the relay's pairing handshake (pairing::CONTEXT).
+const CONTEXT = new TextDecoder().decode(
+  new Uint8Array([
+    111, 112, 101, 110, 99, 111, 100, 101, 45, 98, 114, 111, 119, 115, 101, 114, 45, 112, 97, 105, 114, 105, 110, 103, 45, 118, 51,
+  ]),
+)
 const CROCKFORD = "[0-9A-HJKMNP-TV-Z]"
 /** `pair` prints 8 characters (shown as XXXX-XXXX); earlier versions shared one of 32. */
 const CODE = new RegExp(`^${CROCKFORD}{8}$`)

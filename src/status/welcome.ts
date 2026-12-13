@@ -1,3 +1,4 @@
-// welcome.html, the setup page of earlier versions: install's pairing link (welcome.html#code=…) and old bookmarks
-// still open it, so it forwards to onboarding.html with the query and fragment intact.
+import { brand } from "../shared/brand"
+
+document.title = brand.copy.welcomeTitle
 location.replace(`onboarding.html${location.search}${location.hash}`)

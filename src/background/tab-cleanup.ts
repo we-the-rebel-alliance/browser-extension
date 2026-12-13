@@ -1,4 +1,5 @@
 export * as TabCleanup from "./tab-cleanup"
+import { brand } from "../shared/brand"
 import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES_KEY, idleMinutesSetting } from "../shared/protocol"
 import { ownedGroup, TIMED_OUT, withTimeout } from "./agent-relay/wire"
 import { serialQueue } from "./serial"
@@ -14,7 +15,7 @@ type Tracked = { touched: number; keepOpen?: boolean; released?: boolean }
 
 const STORAGE_KEY = "tabCleanup"
 const SESSION_KEY = "tabCleanupSession"
-const ALARM = "opencode-browser-tab-cleanup"
+const ALARM = `${brand.id}-browser-tab-cleanup`
 
 const tracked = new Map<number, Tracked>()
 /** Tabs a close is ungrouping; their group-change event must not drop idle tracking. */

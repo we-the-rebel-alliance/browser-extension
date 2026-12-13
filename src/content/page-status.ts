@@ -15,20 +15,21 @@
 // uncovered, so the user can sign in with it during the handoff.
 // The toolbar badge shows the other states (ON, RUN).
 import { pageStatusFromJson, type PageStatus } from "../agent-relay/protocol"
+import { brand } from "../shared/brand"
 
-type Loaded = { __opencodeBrowserPageStatus?: true }
+type Loaded = { __browserExtensionPageStatus?: true }
 
 let current: PageStatus | undefined
 let completing: string | undefined
 let host: HTMLElement | undefined
 let root: ShadowRoot | undefined
-/** The blue edge around the page while the card shows: a plain fixed element, not in the top layer. */
+/** The edge highlight around the page while the card shows: a plain fixed element, not in the top layer. */
 let edge: HTMLElement | undefined
 let observer: MutationObserver | undefined
 
 // The background injects again after navigations; a document that already has the script keeps the first copy.
-if (!(globalThis as Loaded).__opencodeBrowserPageStatus) {
-  ;(globalThis as Loaded).__opencodeBrowserPageStatus = true
+if (!(globalThis as Loaded).__browserExtensionPageStatus) {
+  ;(globalThis as Loaded).__browserExtensionPageStatus = true
   chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
     if (typeof message !== "object" || message === null || !("action" in message)) return
     // Reactive only: the background asks after a debugger command failed on a foreign frame. The page is never
@@ -60,14 +61,14 @@ function render() {
     const shadow = root ?? create()
     const pill = shadow.getElementById("pill")!
     pill.dataset.state = "waiting"
-    shadow.getElementById("label")!.textContent = "Waiting for you"
+    shadow.getElementById("label")!.textContent = brand.copy.handoffWaitingLabel
     pill.title = [
       current.owner === "session" ? "An agent opened this tab" : "You let agents use this tab",
       current.sessionId ? `Session ${current.sessionId}` : undefined,
     ]
       .filter(Boolean)
       .join(" · ")
-    shadow.getElementById("message")!.textContent = current.message ?? "Finish this step, then continue."
+    shadow.getElementById("message")!.textContent = current.message ?? brand.copy.handoffDefaultMessage
     shadow.getElementById("origin")!.textContent = pageOrigin()
     const button = shadow.getElementById("continue") as HTMLButtonElement
     button.disabled = completing === current.handoffId
@@ -364,6 +365,10 @@ function evictForeignFrames(root: Node): number {
   return sweep(isPasswordManagerHost, false)
 }
 
+function escapeHtml(text: string) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
 function create() {
   edge = document.createElement("div")
   edge.attachShadow({ mode: "closed" }).innerHTML = `<style>${EDGE_STYLE}</style><div id="vignette"></div>`
@@ -372,7 +377,7 @@ function create() {
   root = host.attachShadow({ mode: "closed" })
   root.innerHTML = `<style>${STYLE}</style>
     <div id="card" role="dialog" aria-labelledby="title" aria-describedby="message">
-      <div id="head"><span id="dot"></span><span id="title">Your turn</span><span id="source">${MARK}browse</span></div>
+      <div id="head"><span id="dot"></span><span id="title">${escapeHtml(brand.copy.handoffTitle)}</span><span id="source">${MARK}${escapeHtml(brand.copy.handoffSourceLabel)}</span></div>
       <p id="origin"></p>
       <p id="message"></p>
       <div id="actions"><button id="continue" type="button">Continue</button></div>
@@ -414,7 +419,10 @@ function clear() {
   removeHost()
 }
 
-const MARK = `<svg class="mark" viewBox="0 0 16 20" width="9" height="11" aria-hidden="true"><path d="M12 16H4V8h8v8Z" fill="currentColor" opacity=".45"/><path d="M12 4H4v12h8V4Zm4 16H0V0h16v20Z" fill="currentColor"/></svg>`
+const MARK = brand.icons.inlineMarkSvg
+
+const dark = brand.theme.dark
+const light = brand.theme.light
 
 // Colors follow the color scheme preference; the page itself may be light or dark either way, so both
 // surfaces are opaque enough to read on anything. Fonts are system fonts only: a page's own @font-face
@@ -427,8 +435,8 @@ const STYLE = `
     background: transparent !important; overflow: visible !important; z-index: 2147483647 !important;
     pointer-events: none !important; }
   * { box-sizing: border-box; }
-  #pill, #card { --bg: #161616; --fg: #ededed; --muted: #a0a0a0; --faint: #707070; --ring: rgba(255,255,255,.09);
-    --running: #f5a524; --waiting: #4c8dff; --idle: #7a7a7a; --button: #ededed; --button-fg: #111; --button-hover: #fff;
+  #pill, #card { --bg: ${dark.handoffBg}; --fg: ${dark.handoffFg}; --muted: ${dark.handoffMuted}; --faint: ${dark.handoffFaint}; --ring: ${dark.handoffRing};
+    --running: ${dark.badgeRun}; --waiting: ${dark.handoffAccent}; --idle: #7a7a7a; --button: ${dark.handoffButton}; --button-fg: ${dark.handoffButtonFg}; --button-hover: ${dark.handoffButtonHover};
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-style: normal;
     font-synthesis: none; text-transform: none; text-align: left; -webkit-font-smoothing: antialiased; color: var(--fg); }
   #pill { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 26px;
@@ -449,7 +457,7 @@ const STYLE = `
   #title { font-size: 13px; font-weight: 600; line-height: 20px; letter-spacing: -.01em; }
   #source { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--faint); font-size: 11.5px;
     font-weight: 500; line-height: 20px; }
-  #source .mark { width: 7px; height: 9px; }
+  #source .mark { width: 9px; height: 9px; }
   #origin { margin: 6px 0 0; color: var(--fg); font-size: 12px; font-weight: 500; line-height: 17px; overflow-wrap: anywhere; }
   #message { margin: 6px 0 12px; color: var(--muted); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
   #actions { display: flex; justify-content: flex-end; }
@@ -460,8 +468,8 @@ const STYLE = `
   #continue:focus-visible { outline: 2px solid var(--waiting); outline-offset: 2px; }
   #continue:disabled { cursor: default; opacity: .6; }
   @media (prefers-color-scheme: light) {
-    #pill, #card { --bg: #ffffff; --fg: #171717; --muted: #5f5f5f; --faint: #8f8f8f; --ring: rgba(0,0,0,.09);
-      --running: #d97706; --waiting: #2563eb; --idle: #a3a3a3; --button: #171717; --button-fg: #fff; --button-hover: #000; }
+    #pill, #card { --bg: ${light.handoffBg}; --fg: ${light.handoffFg}; --muted: ${light.handoffMuted}; --faint: ${light.handoffFaint}; --ring: ${light.handoffRing};
+      --running: ${light.badgeRun}; --waiting: ${light.handoffAccent}; --idle: #a3a3a3; --button: ${light.handoffButton}; --button-fg: ${light.handoffButtonFg}; --button-hover: ${light.handoffButtonHover}; }
     #pill { box-shadow: 0 0 0 1px var(--ring), 0 6px 16px rgba(0,0,0,.10); }
     #card { box-shadow: 0 0 0 1px var(--ring), 0 18px 44px rgba(0,0,0,.14); }
   }
@@ -475,8 +483,11 @@ const EDGE_STYLE = `
   :host { all: initial !important; display: block !important; position: fixed !important; inset: 0 !important;
     margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important;
     z-index: 2147483647 !important; pointer-events: none !important; }
-  #vignette { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px rgba(76,141,255,.55), inset 0 0 80px rgba(76,141,255,.10);
+  #vignette { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px rgba(${dark.handoffVignetteRgb},.55), inset 0 0 80px rgba(${dark.handoffVignetteRgb},.10);
     animation: fade .3s ease-out both; }
+  @media (prefers-color-scheme: light) {
+    #vignette { box-shadow: inset 0 0 0 2px rgba(${light.handoffVignetteRgb},.55), inset 0 0 80px rgba(${light.handoffVignetteRgb},.10); }
+  }
   @keyframes fade { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { #vignette { animation: none !important; } }
 `

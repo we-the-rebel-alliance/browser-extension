@@ -5,7 +5,7 @@ Brand-templated Chromium Manifest V3 extension wire-compatible with `browse` pro
 ## Rules
 
 - Keep `src/`, `public/`, HTML entrypoints, and `scripts/` strictly brand-neutral (`node scripts/brand-guard.mjs`). Brand-specific copy, domains, ports, keys, icons, and colour palettes belong exclusively in `brands/<id>.json` and `brands/<id>/icons/`.
-- Never add `@opencode/*` dependencies to `package.json` or `bun.lock`.
+- Never add upstream vendor or UI packages to `package.json` or `bun.lock`.
 - Preserve `browse` protocol v3 wire compatibility (`src/agent-relay/protocol.ts`, `src/background/agent-relay/*`, ECDH pairing, `relay-pairing.json`, and capabilities `tab-release`, `tab-windows`, `keep-open`, `tab-pages`, `net-quiet`).
 - Keep `LICENSE`, `NOTICE`, and `upstream.pin` accurate when updating upstream pins.
 - Store builds (`store.zip`) must omit `manifest.json` `key` and `update_url`; unpacked builds (`unpacked/`) must keep the brand's deterministic `key` and match `extension.json` file digests.
