@@ -1,7 +1,11 @@
 name: docs
 
-# Builds the MkDocs site and publishes it to GitHub Pages on a push to master. The build job runs on every trigger; the
-# deploy job carries the push-to-master condition, so a manual run from another branch builds the site and stops.
+# Builds the MkDocs site and publishes it to GitHub Pages on a push to master. The reusable workflow's deploy job
+# carries the push-to-master condition, so a manual run from another branch builds the site and stops.
+#
+# The permissions sit on the job, not on the workflow: reusable-docs-publish.yml declares `concurrency: group: pages`
+# itself, and a caller that also declares it fails validation before any job starts. This is the shape
+# browse-binaries uses.
 
 on:
   push:
@@ -11,16 +15,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   pages:
     name: pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@master
     with:
       runner: boxd-public
