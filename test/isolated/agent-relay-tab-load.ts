@@ -19,6 +19,7 @@ const socket = installFakeRelaySocket({ port: PORT, token: TOKEN })
 
 await stub.chrome.storage.local.set({ agentRelayPort: PORT, agentRelayTokens: { [`127.0.0.1:${PORT}`]: TOKEN } })
 const { createAgentRelay } = await import("../../src/background/agent-relay")
+const { TabGrants } = await import("../../src/background/tab-grants")
 const relay = createAgentRelay({ changed: () => {}, badgesChanged: () => {} })
 
 async function until(check: () => boolean) {
@@ -256,6 +257,7 @@ test("Page.navigate to about:blank with a fragment is sent as about:blank; other
     send: () => {},
   })
   const navigate = (params: JsonObject) => debuggerOps.sendCommand({ tabId: user.tabs[0]!.id, method: "Page.navigate", params })
+  await TabGrants.grantUser(user.tabs[0]!.id, user.tabs[0]!.url)
   try {
     const cases: Array<[string, string]> = [
       ["about:blank#section", "about:blank"],
@@ -318,12 +320,20 @@ test("Page.navigate that detaches the debugger reports where the tab is, or the 
     send: () => {},
   })
   const tab = await stub.chrome.tabs.create({ url: "https://blocked.example/page" })
+  await TabGrants.grantAgent(tab.id!, tab.url)
+  let removeOnNavigate = false
+  debuggerApi.sendCommand = async (_debuggee, method) => {
+    if (method !== "Page.navigate") return {}
+    navigates++
+    if (removeOnNavigate) await stub.chrome.tabs.remove(tab.id!)
+    throw new Error("Detached while handling command.")
+  }
   try {
     const kept = await debuggerOps.sendCommand({ tabId: tab.id!, method: "Page.navigate", params: { url: "https://blocked.example/page" } }).catch((error: Error) => error)
     expect((kept as Error).message).toBe(`${NAVIGATE_DETACHED}https://blocked.example/page`)
     expect(navigates).toBe(1)
 
-    await stub.chrome.tabs.remove(tab.id!)
+    removeOnNavigate = true
     const gone = await debuggerOps.sendCommand({ tabId: tab.id!, method: "Page.navigate", params: { url: "https://blocked.example/page" } }).catch((error: Error) => error)
     expect((gone as Error).message).toBe("Detached while handling command.")
   } finally {
@@ -354,6 +364,7 @@ test("reattach leaves focus emulation to the relay", async () => {
     send: () => {},
   })
   const tab = await stub.chrome.tabs.create({ url: "https://example.com/focus" })
+  await TabGrants.grantAgent(tab.id!, tab.url)
   try {
     expect(await debuggerOps.reattach(tab.id!)).toBe(true)
     // Force-enabling focus emulation here would make a background tab report the active tab's focus; the relay
@@ -397,6 +408,7 @@ test("a foreign-frame failure still asks the page to evict frames and retries", 
     send: () => {},
   })
   const tab = await stub.chrome.tabs.create({ url: "https://example.com/foreign" })
+  await TabGrants.grantAgent(tab.id!, tab.url)
   try {
     expect(await debuggerOps.sendCommand({ tabId: tab.id!, method: "Runtime.evaluate", params: { expression: "1" } })).toEqual({ result: { value: 1 } })
     expect(messages).toEqual([{ action: "evict-extension-frames" }])
@@ -479,10 +491,18 @@ test("a command the debugger detaches under (an autofill menu taking focus) evic
     return { removed: 1 }
   }
   const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createCdpPolicy } = await import("../../src/background/agent-relay/cdp-policy")
   const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
   const { DebuggerHub } = await import("../../src/background/debugger-hub")
-  const debuggerOps = createRelayDebugger({ log: createAgentRelayLog(), relayTabs: new Set<number>(), pageStatuses: new Map(), notify: () => {}, forget: () => {}, send: () => {} })
+  const log = createAgentRelayLog()
+  const cdpPolicy = createCdpPolicy({ log })
+  const debuggerOps = createRelayDebugger({ log, cdpPolicy, relayTabs: new Set<number>(), pageStatuses: new Map(), notify: () => {}, forget: () => {}, send: () => {} })
   const tab = await stub.chrome.tabs.create({ url: "https://shop.example/checkout" })
+  await TabGrants.grantAgent(tab.id!, tab.url)
+  await cdpPolicy.handleEvent(tab.id!, undefined, "Target.attachedToTarget", {
+    sessionId: "child",
+    targetInfo: { targetId: "child-1", type: "iframe", url: "https://shop.example/frame" },
+  })
   const fill = () => debuggerOps.sendCommand({ tabId: tab.id!, method: "Runtime.callFunctionOn", params: { functionDeclaration: "f" } })
   try {
     // A script may already have submitted the form: it isn't run again, and the error says it may have run.
@@ -533,9 +553,17 @@ test("a detach fails the commands Chrome dropped at once, and a detach the user 
   // Chrome never calls back: the command's answer is lost with the detach.
   debuggerApi.sendCommand = () => new Promise<never>(() => {})
   const { createRelayDebugger } = await import("../../src/background/agent-relay/debugger")
+  const { createCdpPolicy } = await import("../../src/background/agent-relay/cdp-policy")
   const { createAgentRelayLog } = await import("../../src/background/agent-relay/log")
-  const debuggerOps = createRelayDebugger({ log: createAgentRelayLog(), relayTabs: new Set<number>(), pageStatuses: new Map(), notify: () => {}, forget: () => {}, send: () => {} })
+  const log = createAgentRelayLog()
+  const cdpPolicy = createCdpPolicy({ log })
+  const debuggerOps = createRelayDebugger({ log, cdpPolicy, relayTabs: new Set<number>(), pageStatuses: new Map(), notify: () => {}, forget: () => {}, send: () => {} })
   const tab = await stub.chrome.tabs.create({ url: "https://shop.example/cancel" })
+  await TabGrants.grantAgent(tab.id!, tab.url)
+  await cdpPolicy.handleEvent(tab.id!, undefined, "Target.attachedToTarget", {
+    sessionId: "child",
+    targetInfo: { targetId: "child-1", type: "iframe", url: "https://shop.example/frame" },
+  })
   try {
     const child = debuggerOps.sendCommand({ tabId: tab.id!, sessionId: "child", method: "Runtime.evaluate", params: {} }).catch((error: Error) => error)
     const top = debuggerOps.sendCommand({ tabId: tab.id!, method: "Runtime.evaluate", params: {} }).catch((error: Error) => error)
@@ -581,6 +609,7 @@ test("recover and sendCommand leave password-manager UI alone while the tab is w
   const log = createAgentRelayLog()
   const tab = await stub.chrome.tabs.create({ url: "https://login.example/passkey" })
   const tabId = tab.id!
+  await TabGrants.grantAgent(tabId, tab.url)
   const relayTabs = new Set<number>([tabId])
   const pageStatuses = new Map([[tabId, { state: "waiting" as const, owner: "session" as const, message: "Sign in with passkey", handoffId: "h1" }]])
   const forgotten: number[] = []

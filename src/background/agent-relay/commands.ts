@@ -14,6 +14,7 @@ import { DebuggerHub } from "../debugger-hub"
 import { HandoffNotice } from "../handoff-notice"
 import { PageScripts } from "../page-scripts"
 import { TabCleanup } from "../tab-cleanup"
+import { isRestrictedTabUrl, TabGrants } from "../tab-grants"
 import { ToolbarNotice } from "../toolbar-notice"
 import { UserSettings } from "../user-settings"
 import {
@@ -122,6 +123,8 @@ export function createRelayCommands(
     readonly ungroup: (tabId: number, options?: { finished?: boolean; released?: boolean }) => Promise<void>
     /** True for the first `tabs.ungroup` after a debugging-bar cancel of a tab an agent opened: it must stay as it is. */
     readonly consumeCanceledUngroup: (tabId: number) => boolean
+    /** True for a one-shot `tabs.ungroup` follow-up right after a granted tab detached/canceled. */
+    readonly consumeDetachedUngroup: (tabId: number) => boolean
     readonly netQuiet: NetQuiet
   },
 ) {
@@ -159,6 +162,14 @@ export function createRelayCommands(
     return run
   }
 
+  const requireGranted = async (tabId: number, event = "tab.denied") => {
+    await TabGrants.ready()
+    if (!TabGrants.isGranted(tabId)) {
+      ctx.log.add(event, { tabId, reason: "not_granted" })
+      throw new Error(`TAB_NOT_GRANTED: Tab ${tabId} has not been explicitly granted to agents`)
+    }
+  }
+
   const run = async (command: ExtensionCommand, current: WebSocket): Promise<JsonObject> => {
     const params = command.params
     switch (command.method) {
@@ -170,6 +181,7 @@ export function createRelayCommands(
         return {}
       case "debugger.attach": {
         const tabId = number(params, "tabId")
+        await requireGranted(tabId, "attach.denied")
         TabCleanup.touch(tabId)
         // A click's attach comes back here; a failure is told to the user instead of only returned to the relay.
         const clicked = ToolbarNotice.take(tabId)
@@ -177,6 +189,7 @@ export function createRelayCommands(
           await DebuggerHub.attach(tabId)
         } catch (error) {
           if (clicked) void ToolbarNotice.failed(tabId, error)
+          await TabGrants.revoke(tabId)
           throw error
         }
         if (clicked) void ToolbarNotice.clear(tabId)
@@ -184,26 +197,38 @@ export function createRelayCommands(
         if (params?.agent === true) TabCleanup.track(tabId)
         else await TabCleanup.setReleased(tabId, false)
         ctx.relayTabs.add(tabId)
+        // Set visible per-tab indicator immediately upon attach succeeding.
+        ctx.badges.set(tabId, { text: "ON", title: ATTACHED_TITLE })
+        ctx.badgesChanged()
         ctx.notify()
         return {}
       }
       case "debugger.detach": {
         const tabId = number(params, "tabId")
+        await TabGrants.ready()
+        const hadTab = TabGrants.isGranted(tabId) || ctx.relayTabs.has(tabId)
+        await TabGrants.revoke(tabId)
         ctx.forget(tabId)
         await DebuggerHub.detach(tabId)
         // A released agent tab stays as it is: grouped and tracked, so the idle-cleanup setting (never, or a
         // number of minutes) decides when it closes. Any other detach finishes with the tab.
         if (params?.release === true) await TabCleanup.setReleased(tabId, true)
-        else await ops.ungroup(tabId, { finished: true })
+        else if (hadTab || (await TabCleanup.isTracked(tabId))) await ops.ungroup(tabId, { finished: true })
         return {}
       }
-      case "debugger.sendCommand":
-        TabCleanup.touch(number(params, "tabId"))
-        return ops.sendCommand(params)
+      case "debugger.sendCommand": {
+        const tabId = number(params, "tabId")
+        const result = await ops.sendCommand(params)
+        TabCleanup.touch(tabId)
+        return result
+      }
       case "tabs.create": {
         // In the background of the user's window (or the agents' own unfocused window, by setting), never in front
         // of the user's tabs.
         const url = typeof params?.url === "string" ? params.url : "about:blank"
+        if (isRestrictedTabUrl(url)) {
+          throw new Error(`TAB_RESTRICTED: Cannot open restricted URL ${url}`)
+        }
         const active = params?.active === true
         const keepOpen = params?.keepOpen === true
         ctx.log.add("tabs.create.start", { blank: url === "about:blank", active })
@@ -237,6 +262,7 @@ export function createRelayCommands(
           normalWindows: opened.normalWindows,
         })
         TabCleanup.track(tab.id, { keepOpen })
+        await TabGrants.grantAgent(tab.id, tab.url ?? url)
         // A discarded tab loses the debugger and the agent's page, and the mute agent tabs setting mutes it. Not
         // awaited: a Chrome call that hangs must not hold the answer.
         void chrome.tabs.update(tab.id, { autoDiscardable: false, ...(muted ? { muted: true } : {}) }).catch(() => undefined)
@@ -252,20 +278,27 @@ export function createRelayCommands(
         }
       }
       case "tabs.windows":
-        // The window each of an agent's tabs is in now. Only the tabs the relay names: nothing about other browsing.
+        await TabGrants.ready()
+        // The window each of an agent's tabs is in now. Only granted tabs: nothing about other browsing.
         return {
           windows: await AgentWindow.windowsOf(
-            Array.isArray(params?.tabIds) ? params.tabIds.filter((id): id is number => typeof id === "number") : [],
+            Array.isArray(params?.tabIds)
+              ? params.tabIds.filter((id): id is number => typeof id === "number" && TabGrants.isGranted(id))
+              : [],
           ),
         }
       case "tabs.pages":
+        await TabGrants.ready()
         // Where the relay's tabs are, for those it can't ask through the debugger (detached while a password
-        // manager's prompt is open during a handoff). Only tabs it drives or waits on: nothing about other browsing.
+        // manager's prompt is open during a handoff). Only granted tabs it drives or waits on: nothing about other browsing.
         return {
           pages: await pagesOf(
             Array.isArray(params?.tabIds)
               ? params.tabIds.filter(
-                  (id): id is number => typeof id === "number" && (ctx.relayTabs.has(id) || ctx.pageStatuses.has(id)),
+                  (id): id is number =>
+                    typeof id === "number" &&
+                    TabGrants.isGranted(id) &&
+                    (ctx.relayTabs.has(id) || ctx.pageStatuses.has(id)),
                 )
               : [],
           ),
@@ -280,30 +313,47 @@ export function createRelayCommands(
           disarm,
         )
       }
-      case "tabs.remove":
-        await TabCleanup.closeAgentTab(number(params, "tabId"))
+      case "tabs.remove": {
+        const tabId = number(params, "tabId")
+        await requireGranted(tabId)
+        await TabCleanup.closeAgentTab(tabId)
         return {}
-      case "tabs.keepOpen":
-        TabCleanup.keepOpen(number(params, "tabId"), params?.keepOpen === true)
+      }
+      case "tabs.keepOpen": {
+        const tabId = number(params, "tabId")
+        await requireGranted(tabId)
+        TabCleanup.keepOpen(tabId, params?.keepOpen === true)
         return {}
-      case "tabs.group":
+      }
+      case "tabs.group": {
+        const tabId = number(params, "tabId")
+        await requireGranted(tabId)
         return {
           groupId: await ops.group(
-            number(params, "tabId"),
+            tabId,
             typeof params?.sessionId === "string" ? params.sessionId : undefined,
             current,
           ),
         }
+      }
       case "tabs.ungroup": {
         const tabId = number(params, "tabId")
+        await TabGrants.ready()
         // An older relay follows every debugging-bar cancel with this; a tab an agent opened stays grouped and tracked.
         if (ops.consumeCanceledUngroup(tabId)) return {}
+        if (!TabGrants.isGranted(tabId) && !ops.consumeDetachedUngroup(tabId)) {
+          ctx.log.add("tab.denied", { tabId, reason: "not_granted" })
+          throw new Error(`TAB_NOT_GRANTED: Tab ${tabId} has not been explicitly granted to agents`)
+        }
         await ops.ungroup(tabId)
         return {}
       }
       case "action.setAttached": {
         const tabId = number(params, "tabId")
-        if (params?.attached === true) ctx.badges.set(tabId, { text: "ON", title: ATTACHED_TITLE })
+        if (params?.attached === true) {
+          await requireGranted(tabId)
+          ctx.badges.set(tabId, { text: "ON", title: ATTACHED_TITLE })
+        }
         if (params?.attached !== true) ctx.badges.delete(tabId)
         ctx.badgesChanged()
         return {}
@@ -313,7 +363,8 @@ export function createRelayCommands(
         const value = typeof params?.text === "string" ? params.text : ""
         if (!value) ctx.badges.delete(tabId)
         // "ON" keeps our title, which says the toolbar button stops agents.
-        if (value)
+        if (value) {
+          await requireGranted(tabId)
           ctx.badges.set(tabId, {
             text: value,
             ...(value === "ON"
@@ -322,11 +373,13 @@ export function createRelayCommands(
                 ? { title: params.title }
                 : {}),
           })
+        }
         ctx.badgesChanged()
         return {}
       }
       case "pageStatus.set": {
         const tabId = number(params, "tabId")
+        await requireGranted(tabId)
         const page = pageStatusFromJson(params?.status)
         if (!page) throw new Error("Invalid page status")
         const wasWaiting = ctx.pageStatuses.get(tabId)?.state === "waiting"

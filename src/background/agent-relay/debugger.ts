@@ -1,8 +1,10 @@
 import { isJsonObject, type JsonObject } from "../../agent-relay/protocol"
 import { DebuggerHub } from "../debugger-hub"
 import { PageScripts } from "../page-scripts"
+import { isRestrictedTabUrl, TabGrants } from "../tab-grants"
+import { createCdpPolicy, type CdpPolicy } from "./cdp-policy"
 import type { RelayContext } from "./context"
-import { DETACHED_COMMAND, FOREIGN_FRAME, INTERRUPTED_COMMAND, NAVIGATE_DETACHED, number, sleep, string, text, withTimeout } from "./wire"
+import { DETACHED_COMMAND, FOREIGN_FRAME, INTERRUPTED_COMMAND, NAVIGATE_DETACHED, number, sleep, text, withTimeout } from "./wire"
 
 /** How long eviction waits on the page: a wedged frame must not hold up recovery. */
 const EVICT_TIMEOUT = 1_500
@@ -32,8 +34,11 @@ function aboutBlankNavigation(url: string): string {
 }
 
 export function createRelayDebugger(
-  deps: Pick<RelayContext, "log" | "relayTabs" | "pageStatuses" | "notify" | "forget" | "send">,
+  deps: Pick<RelayContext, "log" | "relayTabs" | "pageStatuses" | "notify" | "forget" | "send"> & {
+    readonly cdpPolicy?: CdpPolicy
+  },
 ) {
+  const policy = deps.cdpPolicy ?? createCdpPolicy({ log: deps.log })
   const isWaiting = (tabId: number) => deps.pageStatuses.get(tabId)?.state === "waiting"
   const inflight = new Map<number, Set<Inflight>>()
   const recovering = new Map<number, Promise<Recovery>>()
@@ -109,8 +114,85 @@ export function createRelayDebugger(
 
   const sendCommand = async (params: JsonObject | undefined): Promise<JsonObject> => {
     const tabId = number(params, "tabId")
-    const method = string(params, "method")
+    if (params?.sessionId !== undefined && typeof params.sessionId !== "string") {
+      throw new Error("CDP_CROSS_ORIGIN_TARGET_DENIED: Invalid child sessionId")
+    }
     const sessionId = typeof params?.sessionId === "string" ? params.sessionId : undefined
+    const rawMethod = params?.method
+    // Register pre-flight abort handler synchronously so an onDetached firing during async grant/tab checks cancels immediately.
+    let preflightAborted = false
+    let rejectPreflight: ((error: Error) => void) | undefined
+    const preflightDetach = new Promise<never>((_resolve, reject) => {
+      rejectPreflight = reject
+    })
+    void preflightDetach.catch(() => undefined)
+    const trackedPreflight = inflight.get(tabId) ?? new Set<Inflight>()
+    inflight.set(tabId, trackedPreflight)
+    const preflightEntry: Inflight = {
+      sessionId,
+      reject: (error) => {
+        preflightAborted = true
+        trackedPreflight.delete(preflightEntry)
+        if (!trackedPreflight.size && inflight.get(tabId) === trackedPreflight) inflight.delete(tabId)
+        rejectPreflight?.(error)
+      },
+    }
+    trackedPreflight.add(preflightEntry)
+    const clearPreflight = () => {
+      trackedPreflight.delete(preflightEntry)
+      if (!trackedPreflight.size && inflight.get(tabId) === trackedPreflight) inflight.delete(tabId)
+    }
+
+    let method: string
+    let tabUrl: string | undefined
+    try {
+      const validated = await Promise.race([
+        (async () => {
+          await TabGrants.ready()
+          if (!TabGrants.isGranted(tabId)) {
+            deps.log.add("cdp.tabDenied", {
+              tabId,
+              method: typeof rawMethod === "string" ? rawMethod : String(rawMethod ?? ""),
+              reason: "not_granted",
+            })
+            throw new Error(`TAB_NOT_GRANTED: Tab ${tabId} has not been explicitly granted to agents`)
+          }
+          const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+          const resolvedUrl = tab?.url || tab?.pendingUrl
+          if (tab && isRestrictedTabUrl(resolvedUrl)) {
+            deps.log.add("cdp.tabDenied", {
+              tabId,
+              method: typeof rawMethod === "string" ? rawMethod : String(rawMethod ?? ""),
+              reason: "restricted_url",
+            })
+            throw new Error(`TAB_RESTRICTED: Cannot send CDP command to restricted tab ${tabId}`)
+          }
+          try {
+            const allowedMethod = policy.assertCommand(rawMethod, params?.params, {
+              tabId,
+              ...(sessionId !== undefined ? { sessionId } : {}),
+              ...(resolvedUrl !== undefined ? { tabUrl: resolvedUrl } : {}),
+            })
+            return { allowedMethod, resolvedUrl }
+          } catch (error) {
+            deps.log.add("cdp.denied", {
+              tabId,
+              method: typeof rawMethod === "string" ? rawMethod : String(rawMethod ?? ""),
+              ...(sessionId !== undefined ? { sessionId } : {}),
+              error: text(error),
+            })
+            throw error
+          }
+        })(),
+        preflightDetach,
+      ])
+      method = validated.allowedMethod
+      tabUrl = validated.resolvedUrl
+    } finally {
+      clearPreflight()
+    }
+    if (preflightAborted) throw new Error("Detached while handling command.")
+    void tabUrl
     const cdpParams = isJsonObject(params?.params) ? params.params : undefined
     const navigateUrl = method === "Page.navigate" && typeof cdpParams?.url === "string" ? aboutBlankNavigation(cdpParams.url) : undefined
     const sendParams = navigateUrl !== undefined && navigateUrl !== cdpParams?.url ? { ...cdpParams, url: navigateUrl } : cdpParams
@@ -162,11 +244,17 @@ export function createRelayDebugger(
       const replay = foreign || REPLAYABLE.test(method)
       let refused: unknown
       for (let attempt = 0; attempt < (detached ? 1 : 2); attempt++) {
+        if (!TabGrants.isGranted(tabId)) {
+          throw new Error(`TAB_NOT_GRANTED: Tab ${tabId} has not been explicitly granted to agents`)
+        }
         deps.log.add("cdp.recover", { tabId, cdp: method, attempt, error: text(error), replay })
         const recovery = await recoverTab(tabId)
         if (!recovery.ok && ATTACH_REFUSED.test(text(recovery.error))) refused = recovery.error
         // The tab is attached again (or why it can't be is known); whether the command ran is the caller's to find out.
         if (!replay) throw refused ?? (recovery.ok ? new Error(`${method} ${INTERRUPTED_COMMAND}`) : error)
+        if (!TabGrants.isGranted(tabId)) {
+          throw new Error(`TAB_NOT_GRANTED: Tab ${tabId} has not been explicitly granted to agents`)
+        }
         try {
           return await call()
         } catch (retryError) {
@@ -198,7 +286,10 @@ export function createRelayDebugger(
       return
     }
     const kept = tab ? (await recoverTab(tabId)).ok : false
-    if (!kept) deps.forget(tabId)
+    if (!kept) {
+      await TabGrants.revoke(tabId)
+      deps.forget(tabId)
+    }
     deps.log.add("debugger.recovered", { tabId, ok: kept })
     // A new attachment starts with no domains enabled: the relay sets the tab up again when it's told so.
     deps.send({ method: "debugger.detached", params: { tabId, reason, ...(kept ? { reattached: true } : {}) } })

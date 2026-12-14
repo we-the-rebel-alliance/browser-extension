@@ -17,6 +17,7 @@ const socket = installFakeRelaySocket({ port: PORT, token: TOKEN })
 await stub.chrome.storage.local.set({ agentRelayPort: PORT, agentRelayTokens: { [`127.0.0.1:${PORT}`]: TOKEN } })
 const { createAgentRelay } = await import("../../src/background/agent-relay")
 const { TabCleanup } = await import("../../src/background/tab-cleanup")
+const { TabGrants } = await import("../../src/background/tab-grants")
 const relay = createAgentRelay({ changed: () => {}, badgesChanged: () => {} })
 
 async function until(check: () => boolean) {
@@ -42,6 +43,7 @@ async function scene() {
   await stub.chrome.storage.session.set({ agentWindowId: agent.id })
   const agentTab = agent.tabs[0]!.id
   const groupId = await stub.chrome.tabs.group({ tabIds: [agentTab] })
+  await TabGrants.grantAgent(agentTab, "https://agent.example/")
   expect((await command("debugger.attach", { tabId: agentTab })).error).toBeUndefined()
   TabCleanup.track(agentTab)
   return { user, userTab, agent, agentTab, groupId }
@@ -54,6 +56,7 @@ async function sharedScene() {
   event("tabs.onActivated").emit({ tabId: userTab, windowId: user.id })
   const agentTab = (await stub.chrome.tabs.create({ windowId: user.id, url: "https://agent.example/", active: false })).id
   const groupId = await stub.chrome.tabs.group({ tabIds: [agentTab] })
+  await TabGrants.grantAgent(agentTab, "https://agent.example/")
   expect((await command("debugger.attach", { tabId: agentTab })).error).toBeUndefined()
   TabCleanup.track(agentTab)
   return { user, userTab, agentTab, groupId }
@@ -238,6 +241,7 @@ describe("adoptOpened, agent tabs in a separate window", () => {
   test("a tab opened from a lent tab stays the user's, and the relay still hears of it", async () => {
     await stub.chrome.storage.local.set({ muteTabs: "on" })
     const { user, userTab } = await scene()
+    await relay.attachTab(userTab)
     expect((await command("debugger.attach", { tabId: userTab })).error).toBeUndefined()
     const popup = await stub.chrome.tabs.create({ windowId: user.id, url: "https://popup.example/", active: true })
     event("webNavigation.onCreatedNavigationTarget").emit({ sourceTabId: userTab, tabId: popup.id })
@@ -245,6 +249,7 @@ describe("adoptOpened, agent tabs in a separate window", () => {
     expect(stub.state.tabs.get(popup.id)!.windowId).toBe(user.id)
     expect(stub.state.tabs.get(popup.id)!.muted).toBe(false)
     expect(await TabCleanup.isTracked(popup.id)).toBe(false)
+    expect(TabGrants.isGranted(popup.id)).toBe(true)
     expect(opened()).toMatchObject([{ tabId: popup.id, openerTabId: userTab }])
   })
 
@@ -254,6 +259,7 @@ describe("adoptOpened, agent tabs in a separate window", () => {
     event("webNavigation.onCreatedNavigationTarget").emit({ sourceTabId: userTab, tabId: popup.id })
     for (let i = 0; i < 20; i++) await settle()
     expect(stub.state.tabs.get(popup.id)!.windowId).toBe(user.id)
+    expect(TabGrants.isGranted(popup.id)).toBe(false)
     expect(opened()).toEqual([])
   })
 })

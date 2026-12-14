@@ -7,6 +7,8 @@ tab you lend it, and control comes back to you when a person is needed.
 
 - **Tabs for an agent, over protocol v3.** ECDH pairing, HMAC-authenticated sessions, tab groups, popup adoption,
   network-quiet detection and idle tab cleanup.
+- **Fail-closed CDP and tab grants.** Explicit per-tab grants (`user` toolbar lend or extension-created `agent` tabs)
+  with an `ON` toolbar badge, a hard CDP deny-list, cross-origin child target isolation and network cookie redaction.
 - **A clean handoff.** A closed-shadow-root, top-layer card appears when an agent pauses for login, 2FA, passkey,
   CAPTCHA or payment.
 - **One brand profile, every surface.** The manifest, icons, copy, palette, default port and store kit come from

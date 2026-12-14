@@ -28,6 +28,20 @@ same thing. The same five lines are the `## Contract` section of the [README](ht
 - **No broken wire compatibility.** `src/agent-relay/protocol.ts` and the ECDH pairing files keep protocol v3, so a
   `v0.4.x` relay still pairs.
 
+## Security boundary
+
+- **Explicit tab grants.** Agents may attach to or drive only tabs granted by a user toolbar click (`grantUser`), fresh
+  tabs created by the extension (`tabs.create`), or popups opened by an already-granted tab (`popups.ts`). Ungranted tabs
+  and restricted browser or extension URLs fail closed with `TAB_NOT_GRANTED` or `TAB_RESTRICTED`, and attached tabs
+  display a visible `ON` toolbar badge until detached or taken back.
+- **Fail-closed CDP deny-list.** `Network.getAllCookies`, `Network.getCookies`, `Storage.getCookies`, `Page.getCookies`,
+  cookie/storage mutation methods, `Fetch.*`, `Browser.*` and non-allowlisted `Target.*` methods fail closed with
+  `CDP_METHOD_DENIED` regardless of casing or whitespace padding.
+- **Cross-origin child target isolation.** Cross-origin and restricted child targets are auto-detached and dropped, and
+  commands targeting disallowed or unknown child sessions fail with `CDP_CROSS_ORIGIN_TARGET_DENIED`.
+- **Network event redaction.** `Cookie`, `Set-Cookie`, `Authorization`, `Proxy-Authorization` headers and cookie arrays
+  on `Network.*` events are redacted before leaving the extension.
+
 ## The brand pipeline
 
 A brand is one JSON profile. The build compiles the manifest, the icons, the toolbar copy, the onboarding and settings

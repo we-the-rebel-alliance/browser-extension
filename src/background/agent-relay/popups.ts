@@ -1,4 +1,5 @@
 import { MUTE_TABS_KEY, muteTabs } from "../../shared/protocol"
+import { isRestrictedTabUrl, TabGrants } from "../tab-grants"
 import type { RelayContext } from "./context"
 import { AgentWindow } from "./window"
 import { TabCleanup } from "../tab-cleanup"
@@ -88,7 +89,13 @@ export function installPopupAdoption(
       // Once it's moved and grouped: the relay attaches it as a page of the opener's session, so the agent's
       // Playwright sees it (page.waitForEvent("popup"), context.pages()).
       .finally(async () => {
-        if (!ctx.relayTabs.has(sourceTabId)) return
+        await TabGrants.ready()
+        if (!ctx.relayTabs.has(sourceTabId) || !TabGrants.isGranted(sourceTabId)) return
+        const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+        if (!tab) return
+        const url = tab.pendingUrl ?? tab.url
+        if (isRestrictedTabUrl(url)) return
+        await TabGrants.grantAgent(tabId, url)
         ctx.send({ method: "tabs.opened", params: { tabId, openerTabId: sourceTabId } })
       })
   })

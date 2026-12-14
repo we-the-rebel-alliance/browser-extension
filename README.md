@@ -49,6 +49,9 @@ the tab you lend it and hands control back when a person is needed.
 - **Drives tabs for agents over protocol v3.** It supports ECDH pairing (8-character codes and `relay-pairing.json`
   auto-pairing), HMAC-authenticated sessions, tab groups, popup adoption, network-quiet detection (`net.quiet`) and
   idle tab cleanup.
+- **Isolates CDP and tab access.** A fail-closed CDP deny-list blocks cookie, storage, `Fetch.*`, `Browser.*` and
+  cross-target `Target.*` commands, auto-detaches cross-origin child frames, redacts cookie and authorisation headers
+  from network events, and restricts debugger attachment to explicitly granted tabs with a visible `ON` badge.
 - **Hands control back cleanly.** A closed-shadow-root, top-layer handoff card appears when an agent pauses for login,
   2FA, passkey, CAPTCHA or payment, and a system notification covers a tab recording.
 - **White-labels from a single JSON profile.** It compiles `manifest.json`, icons, toolbar copy, onboarding and
@@ -81,6 +84,8 @@ the tab you lend it and hands control back when a person is needed.
   unpacked bundle keeps, as the Chrome Web Store and Edge Add-ons require.
 - **A clean handoff.** The handoff card sits in the top layer behind a closed shadow root, so a site cannot read or
   restyle it.
+- **Fail-closed CDP boundary.** Cookie extraction, cross-origin child targets and ungranted tabs are refused before
+  `chrome.debugger` runs, and credential headers are redacted on outbound network events.
 
 ## 30-second start
 

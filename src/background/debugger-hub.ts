@@ -1,6 +1,7 @@
 export * as DebuggerHub from "./debugger-hub"
 
 import { serialQueue } from "./serial"
+import { isRestrictedTabUrl, TabGrants } from "./tab-grants"
 
 // The chrome.debugger attachments this extension holds, one per tab, for everything in it that drives tabs: today
 // only the browse relay's agents. Chrome allows a single attachment per extension per tab, so a tab is either
@@ -18,33 +19,52 @@ const ATTACH_TIMEOUT = 4_000
  * Attaches the debugger to the tab; a tab this worker already attached, and still holds, is left as it is. An attach
  * Chrome leaves unanswered fails after `timeoutMs`, so later attaches to the tab don't wait on it forever.
  */
-export async function attach(tabId: number, timeoutMs = ATTACH_TIMEOUT) {
-  if (attached.has(tabId)) {
-    // The set can outlive the attachment without onDetach saying so; trusting it made every later attach a no-op.
-    if (await ownedByUs(tabId, timeoutMs)) return
-    attached.delete(tabId)
-  }
+export function attach(tabId: number, timeoutMs = ATTACH_TIMEOUT): Promise<void> {
   const inflight = pending.get(tabId)
   if (inflight) return inflight
   const generation = detaches.get(tabId) ?? 0
-  const attaching = bounded(chrome.debugger.attach({ tabId }, "1.3"), timeoutMs, "attaching timed out")
-    .catch(async (error: unknown) => {
-      // After a service worker restart this extension's earlier attachment survives; probing proves it.
-      if (!/already attached/i.test(message(error)) || !(await ownedByUs(tabId, timeoutMs)))
-        throw new Error(
-          /already attached/i.test(message(error))
-            ? "Another debugger (DevTools or another extension) is attached to this tab. Ask the user to close it, then retry."
-            : `Could not attach to this tab: ${message(error)}`,
-        )
+  const attaching = (async () => {
+    await TabGrants.ready()
+    if (!TabGrants.isGranted(tabId)) {
+      throw new Error(`TAB_NOT_GRANTED: Tab ${tabId} has not been explicitly granted to agents`)
+    }
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+    const tabUrl = tab?.pendingUrl ?? tab?.url
+    if (isRestrictedTabUrl(tabUrl)) {
+      throw new Error(`TAB_RESTRICTED: Cannot attach to restricted URL (${tabUrl})`)
+    }
+    if ((detaches.get(tabId) ?? 0) !== generation || !TabGrants.isGranted(tabId)) return
+    if (attached.has(tabId)) {
+      // The set can outlive the attachment without onDetach saying so; trusting it made every later attach a no-op.
+      if (await ownedByUs(tabId, timeoutMs)) return
+      attached.delete(tabId)
+    }
+    if ((detaches.get(tabId) ?? 0) !== generation || !TabGrants.isGranted(tabId)) return
+    await bounded(chrome.debugger.attach({ tabId }, "1.3"), timeoutMs, "attaching timed out").catch(
+      async (error: unknown) => {
+        // After a service worker restart this extension's earlier attachment survives; probing proves it.
+        if (!/already attached/i.test(message(error)) || !(await ownedByUs(tabId, timeoutMs)))
+          throw new Error(
+            /already attached/i.test(message(error))
+              ? "Another debugger (DevTools or another extension) is attached to this tab. Ask the user to close it, then retry."
+              : `Could not attach to this tab: ${message(error)}`,
+          )
+      },
+    )
+    // Detached or revoked while this attach settled: the tab isn't ours anymore.
+    if ((detaches.get(tabId) ?? 0) === generation && TabGrants.isGranted(tabId)) {
+      attached.add(tabId)
+      return
+    }
+    await chrome.debugger.detach({ tabId }).catch(() => undefined)
+  })()
+    .finally(() => {
+      if (pending.get(tabId) === attaching) pending.delete(tabId)
     })
-    .then(() => {
-      // Detached while this attach settled: the tab isn't ours anymore.
-      if ((detaches.get(tabId) ?? 0) === generation) attached.add(tabId)
-    })
-    .finally(() => pending.delete(tabId))
   pending.set(tabId, attaching)
-  await attaching
-  void persist()
+  return attaching.then(() => {
+    void persist()
+  })
 }
 
 /** Detaches the debugger from the tab; the tab's debugger does not need to be attached by this call. */
@@ -73,6 +93,7 @@ export function attachedTabs() {
  * the tab up again from scratch in either case, because a new worker's memory starts empty.
  */
 export async function restore(probeTimeoutMs = 1500) {
+  await TabGrants.restore()
   const stored = ((await chrome.storage.local.get(RELAY_KEY))[RELAY_KEY] ?? []) as unknown[]
   await Promise.all(
     stored.map(async (item) => {
@@ -80,7 +101,10 @@ export async function restore(probeTimeoutMs = 1500) {
       const { tabId, url } = typeof item === "number" ? { tabId: item, url: undefined } : (item as { tabId: number; url?: string })
       const tab = await chrome.tabs.get(tabId).catch(() => undefined)
       if (!tab) return
+      const currentUrl = tab.pendingUrl ?? tab.url
+      if (isRestrictedTabUrl(currentUrl)) return
       if (await ownedByUs(tabId)) {
+        await TabGrants.restoreFromHub(tabId, tab.url ?? currentUrl)
         // Target.getTargetInfo is answered by the browser even when the renderer is wedged behind an unanswered
         // dialog or paused child target; probe the renderer with a timeout before adopting.
         if (await rendererAlive(tabId, probeTimeoutMs)) {
@@ -93,6 +117,7 @@ export async function restore(probeTimeoutMs = 1500) {
       }
       // Tab ids restart with the browser; only re-attach the same page, never a stranger that reused the id.
       if (!url || tab.url !== url) return
+      await TabGrants.restoreFromHub(tabId, tab.url)
       await attach(tabId).catch(() => undefined)
     }),
   )

@@ -41,6 +41,7 @@ stub.chrome.tabs.get = async (id: number) => {
   return realGet(id)
 }
 const { DebuggerHub } = await import("../src/background/debugger-hub")
+const { TabGrants } = await import("../src/background/tab-grants")
 
 const stored = async () => ((await stub.chrome.storage.local.get("agentRelayAttached")).agentRelayAttached ?? []) as { tabId: number; url?: string }[]
 async function settled() {
@@ -58,12 +59,14 @@ beforeEach(async () => {
   hung.clear()
   slowGet = false
   await stub.chrome.storage.local.remove("agentRelayAttached")
+  await TabGrants.clearAll()
   window = (await stub.chrome.windows.create({ url: "https://user.example/", focused: true })).id
 })
 
 describe("relay attachments across a worker restart", () => {
   test("every attached tab reaches storage, even when attaches overlap", async () => {
     const tabs = await Promise.all([1, 2, 3].map((n) => stub.chrome.tabs.create({ windowId: window, url: `https://example.com/${n}`, active: false })))
+    for (const tab of tabs) await TabGrants.grantAgent(tab.id, tab.url)
     slowGet = true
     await DebuggerHub.attach(tabs[0]!.id)
     slowGet = false
@@ -78,6 +81,7 @@ describe("relay attachments across a worker restart", () => {
 
   test("an attachment this worker doesn't own is reported as another debugger's", async () => {
     const tab = await stub.chrome.tabs.create({ windowId: window, url: "https://example.com/foreign", active: false })
+    await TabGrants.grantAgent(tab.id, tab.url)
     // Chrome says "already attached", but a command fails on it: DevTools or another extension holds it.
     foreign.add(tab.id)
     await expect(DebuggerHub.attach(tab.id)).rejects.toThrow("Another debugger (DevTools or another extension)")
@@ -86,6 +90,7 @@ describe("relay attachments across a worker restart", () => {
 
   test("an attach Chrome never answers fails in time, and the next attach tries again", async () => {
     const tab = await stub.chrome.tabs.create({ windowId: window, url: "https://example.com/hung", active: false })
+    await TabGrants.grantAgent(tab.id, tab.url)
     hung.add(tab.id)
     await expect(DebuggerHub.attach(tab.id, 20)).rejects.toThrow("Could not attach to this tab: attaching timed out")
     expect(DebuggerHub.attachedTabs()).not.toContain(tab.id)
@@ -93,6 +98,19 @@ describe("relay attachments across a worker restart", () => {
     await DebuggerHub.attach(tab.id, 20)
     expect(DebuggerHub.attachedTabs()).toContain(tab.id)
     await DebuggerHub.detach(tab.id)
+  })
+
+  test("refuses ungranted tabs (TAB_NOT_GRANTED) and restricted URLs (TAB_RESTRICTED) without calling chrome.debugger.attach", async () => {
+    const ungranted = await stub.chrome.tabs.create({ windowId: window, url: "https://user.example/private", active: false })
+    await expect(DebuggerHub.attach(ungranted.id)).rejects.toThrow("TAB_NOT_GRANTED")
+    expect(calls).toEqual([])
+    expect(attached.has(ungranted.id)).toBe(false)
+
+    const restricted = await stub.chrome.tabs.create({ windowId: window, url: "chrome://extensions", active: false })
+    await TabGrants.grantUser(restricted.id, restricted.url)
+    await expect(DebuggerHub.attach(restricted.id)).rejects.toThrow("TAB_RESTRICTED")
+    expect(calls).toEqual([])
+    expect(attached.has(restricted.id)).toBe(false)
   })
 
   test("a new worker adopts an inherited attachment that answers, whatever page the tab shows now", async () => {
@@ -134,6 +152,7 @@ describe("relay attachments across a worker restart", () => {
 describe("an attachment the extension's memory still lists", () => {
   test("is attached again once Chrome no longer holds it, instead of reporting success", async () => {
     const tab = await stub.chrome.tabs.create({ windowId: window, url: "https://example.com/stale", active: false })
+    await TabGrants.grantAgent(tab.id, tab.url)
     await DebuggerHub.attach(tab.id)
     // Chrome dropped the attachment without onDetach reaching the extension.
     attached.delete(tab.id)
@@ -146,6 +165,7 @@ describe("an attachment the extension's memory still lists", () => {
 
   test("a detach during an attach in flight leaves the tab detached, in memory and in Chrome", async () => {
     const tab = await stub.chrome.tabs.create({ windowId: window, url: "https://example.com/racing", active: false })
+    await TabGrants.grantAgent(tab.id, tab.url)
     const attaching = DebuggerHub.attach(tab.id)
     await DebuggerHub.detach(tab.id)
     await attaching
