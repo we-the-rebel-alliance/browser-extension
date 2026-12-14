@@ -5,15 +5,19 @@ import path from "node:path"
 const root = path.resolve(import.meta.dir, "..")
 
 describe("GitHub Actions workflows", () => {
-  test("every uses: pin uses a valid 40-char commit SHA", () => {
+  test("every uses: pin uses a valid 40-char commit SHA, or @master for a CI-class reusable workflow", () => {
     const workflowDir = path.join(root, ".github", "workflows")
     const files = readdirSync(workflowDir).filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
     expect(files.length).toBeGreaterThan(0)
+    // The organisation's CI-class reusable workflows are called at @master, protected by `.github`'s own required
+    // `ci` check; release-class reusable workflows always pin a 40-char commit SHA.
+    const ciClassReusable = /^we-the-rebel-alliance\/\.github\/\.github\/workflows\/reusable-(?!.*release)[A-Za-z0-9_-]+\.yml@master$/
     for (const file of files) {
       const content = readFileSync(path.join(workflowDir, file), "utf8")
       const matches = [...content.matchAll(/uses:\s*([^\s#]+)/g)]
       expect(matches.length).toBeGreaterThan(0)
       for (const [, ref] of matches) {
+        if (ciClassReusable.test(ref)) continue
         expect(ref).toMatch(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*@[0-9a-f]{40}$/)
       }
     }

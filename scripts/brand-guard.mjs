@@ -74,6 +74,13 @@ const SOURCE_SKIP_FILES = new Set([
   "package-lock.json",
 ])
 
+/**
+ * Vendored, byte-pinned asset directories whose licence texts name their own authors. The docs font
+ * bundle is copied unchanged from the OpenMono and Inter releases (Decision 0040), so its OFL and
+ * attribution files carry those upstream copyright lines and must not be edited to pass this scan.
+ */
+const SOURCE_SKIP_PATHS = ["docs/fonts/"]
+
 const TEXT_FILE = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|css|html|htm|svg|md|yml|yaml|sh|txt)$/i
 
 function walkTextFiles(dir, skipDirs = new Set(), skipFiles = new Set()) {
@@ -89,6 +96,11 @@ function walkTextFiles(dir, skipDirs = new Set(), skipFiles = new Set()) {
     }
   }
   return results.sort()
+}
+
+function isSkippedPath(root, file) {
+  const rel = relative(root, file).split(sep).join("/")
+  return SOURCE_SKIP_PATHS.some((prefix) => rel.startsWith(prefix))
 }
 
 function statSafe(path) {
@@ -136,7 +148,7 @@ export function scanFiles(baseDir, files, extraRules = []) {
 }
 
 export function scanSource(root = ROOT) {
-  const files = walkTextFiles(root, SOURCE_SKIP_DIRS, SOURCE_SKIP_FILES)
+  const files = walkTextFiles(root, SOURCE_SKIP_DIRS, SOURCE_SKIP_FILES).filter((f) => !isSkippedPath(root, f))
   return scanFiles(root, files)
 }
 
@@ -253,6 +265,14 @@ export function selfTest() {
     writeFileSync(join(excludedDir, "upstream.pin"), `${t0}\n`)
     writeFileSync(join(excludedDir, "brands/sample.json"), `${cs0}\n`)
     if (scanSource(excludedDir).length !== 0) throw new Error("excluded files should be skipped")
+
+    // The vendored, byte-pinned docs font licence texts are skipped; docs prose beside them is not.
+    const pinnedDir = join(temp, "pinned")
+    mkdirSync(join(pinnedDir, "docs/fonts/openmono"), { recursive: true })
+    writeFileSync(join(pinnedDir, "docs/fonts/openmono/OFL.txt"), `Copyright (c) 2026, ${cs0}.\n`)
+    if (scanSource(pinnedDir).length !== 0) throw new Error("vendored font licence should be skipped")
+    writeFileSync(join(pinnedDir, "docs/index.md"), `${t0}\n`)
+    if (scanSource(pinnedDir).length === 0) throw new Error("docs prose must still be scanned")
 
     return true
   } finally {
