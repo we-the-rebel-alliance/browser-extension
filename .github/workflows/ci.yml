@@ -110,10 +110,23 @@ jobs:
           tar -xzf "$tarball" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
 
+  docs:
+    name: docs
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs.yml@master
+    with:
+      runner: boxd-public
+
+  repo-check:
+    name: repo-check
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
+    with:
+      runner: boxd-public
+      kind: plugin
+
   ci:
     name: ci
     if: always()
-    needs: [brand, check, actionlint]
+    needs: [brand, check, actionlint, docs, repo-check]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:
