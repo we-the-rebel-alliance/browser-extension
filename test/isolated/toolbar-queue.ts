@@ -182,7 +182,10 @@ describe("toolbar clicks that wait for the relay", () => {
     const relay = createAgentRelay({ changed: () => {}, badgesChanged: () => {} })
     await until(() => relay.state().status === "connected")
     const tabId = await tab()
+    await relay.attachTab(tabId)
+    await until(() => socket().received.some((message) => message.method === "toolbar.clicked" && message.params?.tabId === tabId))
     await command(socket, "debugger.attach", { tabId })
+    expect(relay.badge(tabId)?.text).toBe("ON")
 
     socket().drop()
     globalThis.WebSocket = NoRelaySocket as unknown as typeof WebSocket
@@ -195,6 +198,7 @@ describe("toolbar clicks that wait for the relay", () => {
     const again = installFakeRelaySocket({ port: PORT, token: TOKEN })
     await connect(relay)
     await until(() => again().received.some((message) => message.method === "toolbar.clicked" && message.params?.tabId === tabId))
+    await command(again, "debugger.detach", { tabId })
     expect(relay.badge(tabId)).toBeUndefined()
     await until(async () => (await queued()).length === 0)
   })

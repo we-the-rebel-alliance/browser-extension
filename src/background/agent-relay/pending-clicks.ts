@@ -1,6 +1,7 @@
 import { isJsonObject } from "../../agent-relay/protocol"
 import { brand } from "../../shared/brand"
 import type { AgentRelayStatus } from "../../shared/protocol"
+import { TabGrants } from "../tab-grants"
 import { ToolbarNotice } from "../toolbar-notice"
 import type { RelayContext } from "./context"
 import type { AgentBadge } from "./wire"
@@ -46,7 +47,10 @@ export function createPendingClicks(ctx: RelayContext) {
 
   /** Takes a queued click back: the tab goes back to what it was, badge and storage included. */
   const cancel = (tabId: number) => {
-    if (!pendingAttach.delete(tabId)) return false
+    const lending = pendingAttach.get(tabId)
+    if (lending === undefined) return false
+    pendingAttach.delete(tabId)
+    if (lending) void TabGrants.revoke(tabId)
     save()
     ctx.badgesChanged()
     return true
@@ -56,6 +60,9 @@ export function createPendingClicks(ctx: RelayContext) {
   const dropNow = (reason: AgentRelayStatus) => {
     const tabs = pendingAttach.size
     if (!tabs) return
+    for (const [tabId, lending] of pendingAttach) {
+      if (lending) void TabGrants.revoke(tabId)
+    }
     pendingAttach.clear()
     save()
     ctx.badgesChanged()

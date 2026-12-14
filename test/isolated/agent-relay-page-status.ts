@@ -14,6 +14,7 @@ const socket = installFakeRelaySocket({ port: PORT, token: TOKEN })
 
 await stub.chrome.storage.local.set({ agentRelayPort: PORT, agentRelayTokens: { [`127.0.0.1:${PORT}`]: TOKEN } })
 const { createAgentRelay } = await import("../../src/background/agent-relay")
+const { TabGrants } = await import("../../src/background/tab-grants")
 const relay = createAgentRelay({ changed: () => {}, badgesChanged: () => {} })
 
 async function until(check: () => boolean) {
@@ -55,10 +56,11 @@ beforeEach(() => {
 
 await until(() => relay.state().status === "connected")
 
-/** A waiting handoff whose tab the extension no longer holds: no debugger.attach came after the detach. */
+/** A waiting handoff whose tab the extension no longer holds: previously granted, no debugger.attach came after the detach. */
 async function waitingTab(handoffId: string) {
   const window = await stub.chrome.windows.create({ url: "https://bank.example/login", focused: true })
   const tabId = window.tabs[0]!.id
+  await TabGrants.grantUser(tabId, "https://bank.example/login")
   expect((await command("pageStatus.set", { tabId, status: waiting(handoffId) })).error).toBeUndefined()
   expect(relay.state().tabs.some((tab) => tab.tabId === tabId)).toBe(false)
   return tabId

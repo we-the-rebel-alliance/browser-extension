@@ -14,6 +14,7 @@ const socket = installFakeRelaySocket({ port: PORT, token: TOKEN })
 
 await stub.chrome.storage.local.set({ agentRelayPort: PORT, agentRelayTokens: { [`127.0.0.1:${PORT}`]: TOKEN } })
 const { createAgentRelay } = await import("../../src/background/agent-relay")
+const { TabGrants } = await import("../../src/background/tab-grants")
 const relay = createAgentRelay({ changed: () => {}, badgesChanged: () => {} })
 
 async function until(check: () => boolean) {
@@ -27,9 +28,12 @@ await until(() => relay.state().status === "connected")
 test("a replaced tab is reported removed and forgotten", async () => {
   const window = await stub.chrome.windows.create({ url: "https://agent.example/", focused: false })
   const tabId = window.tabs[0]!.id
+  await relay.attachTab(tabId)
   socket().deliver({ id: 1, method: "debugger.attach", params: { tabId } })
   await until(() => relay.state().tabs.some((tab) => tab.tabId === tabId))
+  expect(TabGrants.isGranted(tabId)).toBe(true)
   event("tabs.onReplaced").emit(tabId + 1000, tabId)
   await until(() => socket().received.some((message) => message.method === "tabs.removed" && message.params?.tabId === tabId))
   expect(relay.state().tabs.some((tab) => tab.tabId === tabId)).toBe(false)
+  expect(TabGrants.isGranted(tabId)).toBe(false)
 })

@@ -87,6 +87,13 @@ async function toolbarClicked(tabId: number, atLeast = 1) {
   await until(() => socket().received.filter((message) => message.method === "toolbar.clicked" && message.params?.tabId === tabId).length >= atLeast)
 }
 
+/** Real toolbar lend flow: user clicks toolbar button, extension grants tab and sends toolbar.clicked, relay attaches. */
+async function lendUserTab(tabId: number, clicksBefore = 0) {
+  await relay.attachTab(tabId)
+  await toolbarClicked(tabId, clicksBefore + 1)
+  await command("debugger.attach", { tabId })
+}
+
 const group = (groupId: number) => stub.state.groups.get(groupId)
 const tab = (tabId: number) => stub.state.tabs.get(tabId)!
 
@@ -125,7 +132,7 @@ describe("grouping: one group per session", () => {
   })
 
   test("a separate popup window joins the session without creating or replacing its tab group", async () => {
-    const { user } = await userWindow()
+    await userWindow()
     const opener = await agentTab("reports")
     const window = await stub.chrome.windows.create({ type: "popup", url: "https://popup.example/", focused: true })
     const tabId = window.tabs[0]!.id
@@ -135,8 +142,8 @@ describe("grouping: one group per session", () => {
     await command("debugger.attach", { tabId })
     expect(await command("tabs.group", { tabId, sessionId: "reports" })).toEqual({ groupId: -1 })
     expect(tab(tabId).groupId).toBe(-1)
-    const next = await stub.chrome.tabs.create({ windowId: user.id, url: "about:blank", active: false })
-    expect(await command("tabs.group", { tabId: next.id, sessionId: "reports" })).toEqual({ groupId: opener.groupId })
+    const next = (await command("tabs.create", { url: "about:blank", active: false })) as { tabId: number }
+    expect(await command("tabs.group", { tabId: next.tabId, sessionId: "reports" })).toEqual({ groupId: opener.groupId })
     expect(stub.state.groups.size).toBe(1)
   })
 
@@ -281,7 +288,7 @@ describe("grouping: one shared group for all agents (default)", () => {
     await stub.chrome.storage.local.set({ agentTabsGrouping: "shared" })
     const { userTab } = await userWindow()
     const agent = await agentTab("github")
-    await command("debugger.attach", { tabId: userTab })
+    await lendUserTab(userTab)
     expect((await command("tabs.group", { tabId: userTab, sessionId: "github" })).groupId).toBe(agent.groupId)
     await command("debugger.detach", { tabId: agent.tabId })
     expect(stub.state.tabs.has(agent.tabId)).toBe(false)
@@ -310,7 +317,7 @@ describe("grouping: one shared group for all agents (default)", () => {
     const { userTab } = await userWindow()
     const first = await agentTab("github")
     const second = await agentTab("linear")
-    await command("debugger.attach", { tabId: userTab })
+    await lendUserTab(userTab)
     expect((await command("tabs.group", { tabId: userTab, sessionId: "github" })).groupId).toBe(first.groupId)
     const canceled = [first.tabId, second.tabId, userTab]
     for (const tabId of canceled) await command("action.setBadge", { tabId, text: "RUN" })
@@ -344,7 +351,7 @@ describe("grouping: one shared group for all agents (default)", () => {
       const { userTab } = await userWindow()
       const first = await agentTab("github")
       const second = await agentTab("linear")
-      await command("debugger.attach", { tabId: userTab })
+      await lendUserTab(userTab)
       // Chrome reports a foreign frame taking over as target_closed, which browse reattaches: the user hears nothing.
       event("debugger.onDetach").emit({ tabId: first.tabId }, "target_closed")
       await new Promise((resolve) => setTimeout(resolve, 60))
@@ -367,7 +374,7 @@ describe("grouping: one shared group for all agents (default)", () => {
     const { userTab } = await userWindow()
     const ownGroup = await stub.chrome.tabs.group({ tabIds: [userTab] })
     await stub.chrome.tabGroups.update(ownGroup, { title: "Work" })
-    await command("debugger.attach", { tabId: userTab })
+    await lendUserTab(userTab)
     event("debugger.onDetach").emit({ tabId: userTab }, "canceled_by_user")
     await canceledAtOnce([userTab])
     await relayDetachFollowUp(userTab)
@@ -430,7 +437,7 @@ describe("grouping: one shared group for all agents (default)", () => {
     const { userTab } = await userWindow()
     const agent = await agentTab("github")
     expect(agent.groupId).toBe(-1)
-    await command("debugger.attach", { tabId: userTab })
+    await lendUserTab(userTab)
     const canceled = [agent.tabId, userTab]
     for (const tabId of canceled) event("debugger.onDetach").emit({ tabId }, "canceled_by_user")
     await canceledAtOnce(canceled)
@@ -562,14 +569,14 @@ describe("toolbar clicks that can't attach", () => {
     await relay.attachTab(userTab)
     await toolbarClicked(userTab)
     expect(stub.state.notifications.size).toBe(0)
-    await failedAttach(userTab, "Cannot access a chrome:// URL")
+    await failedAttach(userTab, "TAB_RESTRICTED")
     await until(() => stub.state.notifications.size === 1)
     expect(notice()?.message).toBe(`${brand.shortName} can't use this page. Browsers don't let extensions control their own pages or the extension store.`)
   })
 
   test("a chrome:// tab Chrome dropped from the debugger still sends a connected take-back", async () => {
     const { userTab } = await userWindow()
-    await command("debugger.attach", { tabId: userTab })
+    await lendUserTab(userTab)
     expect(relay.state().tabs.some((entry) => entry.tabId === userTab)).toBe(true)
 
     const original = stub.chrome.debugger.attach
@@ -586,7 +593,7 @@ describe("toolbar clicks that can't attach", () => {
       await until(() => !relay.state().tabs.some((entry) => entry.tabId === userTab))
 
       await relay.attachTab(userTab)
-      await toolbarClicked(userTab)
+      await toolbarClicked(userTab, 2)
       expect(stub.state.notifications.size).toBe(0)
     } finally {
       stub.chrome.debugger.attach = original
@@ -595,7 +602,7 @@ describe("toolbar clicks that can't attach", () => {
 
   test("an attach with no click before it stays quiet", async () => {
     const { userTab } = await userWindow()
-    await failedAttach(userTab, "The extensions gallery cannot be scripted.")
+    await failedAttach(userTab, "TAB_NOT_GRANTED")
     expect(stub.state.notifications.size).toBe(0)
   })
 
@@ -714,8 +721,11 @@ describe("the relay's settings tool", () => {
   })
 
   test("debugger.attach with agent: true tracks an adopted popup for idle cleanup", async () => {
-    const { user } = await userWindow()
+    const { user, userTab } = await userWindow()
+    await lendUserTab(userTab)
     const popup = await stub.chrome.tabs.create({ windowId: user.id, url: "https://popup.example/" })
+    event("webNavigation.onCreatedNavigationTarget").emit({ sourceTabId: userTab, tabId: popup.id! })
+    await until(() => opened().length === 1)
     expect(await TabCleanup.isTracked(popup.id!)).toBe(false)
     await command("debugger.attach", { tabId: popup.id!, agent: true })
     expect(await TabCleanup.isTracked(popup.id!)).toBe(true)

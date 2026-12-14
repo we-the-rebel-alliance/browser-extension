@@ -24,6 +24,7 @@ import {
   type AutoUpdateMode,
   type RelaySettings,
 } from "../shared/protocol"
+import { createCdpPolicy } from "./agent-relay/cdp-policy"
 import { createRelayCommands } from "./agent-relay/commands"
 import { emptyRelayInfo, initialRelayState, relaySnapshot, type RelayContext } from "./agent-relay/context"
 import { createRelayDebugger } from "./agent-relay/debugger"
@@ -38,6 +39,7 @@ import { createNetQuiet } from "./agent-relay/net-quiet"
 import { installPopupAdoption } from "./agent-relay/popups"
 import {
   ALARM,
+  ATTACHED_TITLE,
   CLOSE_CODES,
   CONNECT_TIMEOUT,
   KEEPALIVE,
@@ -52,7 +54,9 @@ import { DebuggerHub } from "./debugger-hub"
 import { DebuggingBarNotice } from "./debugging-bar-notice"
 import { HandoffNotice } from "./handoff-notice"
 import { PageScripts } from "./page-scripts"
+import { serialQueue } from "./serial"
 import { TabCleanup } from "./tab-cleanup"
+import { TabGrants } from "./tab-grants"
 import { ToolbarNotice } from "./toolbar-notice"
 
 export type { AgentBadge }
@@ -68,8 +72,11 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
 
   // Arms itself on an agent tab's main-frame commit; ctx.forget disarms it when the tab closes or detaches.
   const netQuiet = createNetQuiet({ isAgentTab: (tabId) => ctx.relayTabs.has(tabId) })
+  const log = createAgentRelayLog()
+  const cdpPolicy = createCdpPolicy({ log })
+  const eventQueues = new Map<number, ReturnType<typeof serialQueue>>()
   const ctx: RelayContext = {
-    log: createAgentRelayLog(),
+    log,
     ...initialRelayState(),
     open: () => (ctx.socket?.readyState === WebSocket.OPEN && ctx.trusted.has(ctx.socket) ? ctx.socket : undefined),
     send: (message: JsonObject) => {
@@ -82,8 +89,11 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
     badgesChanged: input.badgesChanged,
     forget: (tabId: number) => {
       netQuiet.forget(tabId)
+      cdpPolicy.clearTab(tabId)
+      eventQueues.delete(tabId)
       const known = ctx.relayTabs.delete(tabId)
       ctx.pageStatuses.delete(tabId)
+      if (ctx.badges.delete(tabId)) ctx.badgesChanged()
       void HandoffNotice.clear(tabId)
       void ToolbarNotice.clear(tabId)
       if (known) ctx.notify()
@@ -140,6 +150,12 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
    */
   const canceledAgentTabs = new Set<number>()
   const canceledAgentTabTtlMs = 10_000
+  /** One-shot grace so the relay's immediate `tabs.ungroup` follow-up after `canceled_by_user` can still run. */
+  const detachedUngroupTabs = new Set<number>()
+  const markDetachedUngroup = (tabId: number) => {
+    detachedUngroupTabs.add(tabId)
+    setTimeout(() => detachedUngroupTabs.delete(tabId), canceledAgentTabTtlMs)
+  }
 
   /**
    * The user dismissed the browser's debugging bar, which detaches the debugger from every tab at once. A tab the user
@@ -147,6 +163,8 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
    * open, grouped and tracked, so idle cleanup closes it on the usual timer. The user hears about it once, not per tab.
    */
   const releaseCanceledTab = async (tabId: number) => {
+    void TabGrants.revoke(tabId)
+    markDetachedUngroup(tabId)
     void DebuggingBarNotice.canceled()
     // A previous worker may have stored the tracking, so restore it before deciding who opened the tab. If that
     // fails, treat it as agent-opened: leaving it open is safer than letting idle cleanup close a tab the user lent.
@@ -195,7 +213,7 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
   }
 
   const grouping = createRelayGrouping(ctx)
-  const debuggerOps = createRelayDebugger(ctx)
+  const debuggerOps = createRelayDebugger({ ...ctx, cdpPolicy })
   const discovery = createRelayDiscovery(ctx)
   const handshake = createRelayHandshake(ctx, {
     onAuthenticated: (current) => {
@@ -221,6 +239,7 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
     group: grouping.group,
     ungroup: grouping.ungroup,
     consumeCanceledUngroup: (tabId) => canceledAgentTabs.delete(tabId),
+    consumeDetachedUngroup: (tabId) => detachedUngroupTabs.delete(tabId),
     netQuiet,
   })
 
@@ -366,21 +385,35 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
 
   // Listeners live as long as the worker, not a connection, so reconnects never add more.
   chrome.debugger.onEvent.addListener((source, method, params) => {
-    if (source.tabId === undefined || !ctx.relayTabs.has(source.tabId)) return
-    ctx.send({
-      method: "debugger.event",
-      params: {
-        tabId: source.tabId,
-        method,
-        params: isJsonObject(params) ? params : {},
-        ...(source.sessionId === undefined ? {} : { sessionId: source.sessionId }),
-      },
+    const tabId = source.tabId
+    if (tabId === undefined || !ctx.relayTabs.has(tabId)) return
+    let queue = eventQueues.get(tabId)
+    if (!queue) {
+      queue = serialQueue()
+      eventQueues.set(tabId, queue)
+    }
+    const sessionId = source.sessionId
+    const rawParams = isJsonObject(params) ? params : undefined
+    void queue(async () => {
+      if (!ctx.relayTabs.has(tabId)) return
+      const outcome = await cdpPolicy.handleEvent(tabId, sessionId, method, rawParams)
+      if (!outcome.forward || !ctx.relayTabs.has(tabId)) return
+      ctx.send({
+        method: "debugger.event",
+        params: {
+          tabId,
+          method,
+          params: outcome.params ?? {},
+          ...(sessionId === undefined ? {} : { sessionId }),
+        },
+      })
     })
   })
   chrome.debugger.onDetach.addListener((source, reason) => {
     const tabId = source.tabId
     if (tabId === undefined) return
     const sessionId = (source as chrome.debugger.DebuggerSession).sessionId
+    cdpPolicy.onDetached(tabId, sessionId)
     // Commands in flight never get their callbacks now; fail them before anything else.
     debuggerOps.onDetached(tabId, sessionId, reason)
     if (ctx.reloading || !ctx.relayTabs.has(tabId)) return
@@ -397,6 +430,7 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
       void releaseCanceledTab(tabId)
       return
     }
+    void TabGrants.revoke(tabId)
     ctx.forget(tabId)
     ctx.send({ method: "debugger.detached", params: { tabId, reason } })
   })
@@ -419,6 +453,8 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
   AgentGroups.keepOpenWhile((tabId) => ctx.pageStatuses.get(tabId)?.state === "waiting")
   const tabRemoved = (tabId: number) => {
     canceledAgentTabs.delete(tabId)
+    detachedUngroupTabs.delete(tabId)
+    void TabGrants.revoke(tabId)
     if (ctx.relayTabs.has(tabId)) ctx.log.add("tab.removed", { tabId })
     ctx.forget(tabId)
     pending.onTabClosed(tabId)
@@ -447,7 +483,12 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
   void chrome.alarms.create(ALARM, { periodInMinutes: extensionReconnectAlarmPeriodMs / 60_000 })
   void DebuggerHub.restore()
     .then(async () => {
-      DebuggerHub.attachedTabs().forEach((tabId) => ctx.relayTabs.add(tabId))
+      const restored = DebuggerHub.attachedTabs()
+      for (const tabId of restored) {
+        ctx.relayTabs.add(tabId)
+        if (!ctx.badges.has(tabId)) ctx.badges.set(tabId, { text: "ON", title: ATTACHED_TITLE })
+      }
+      if (restored.length) ctx.badgesChanged()
       // Tabs the previous worker was opening for an agent when it stopped (never tracked, or tracked but never
       // attached): the relay doesn't know them, so nothing would use them again. Close them.
       const orphans = [
@@ -478,7 +519,12 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
         if (pending.cancel(tabId)) return
         if (lending) {
           await lendTab(tabId)
+          const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+          await TabGrants.grantUser(tabId, tab?.pendingUrl ?? tab?.url)
           ToolbarNotice.expect(tabId)
+        } else {
+          await TabGrants.revoke(tabId)
+          markDetachedUngroup(tabId)
         }
         return ctx.send({ method: "toolbar.clicked", params: { tabId } })
       }
@@ -500,6 +546,13 @@ export function createAgentRelay(input: { changed: (state: AgentRelayState) => v
       if (isUnusableRelay(ctx.status)) {
         ctx.log.add("attach.dropped", { reason: ctx.status, tabs: 1 })
         return
+      }
+      if (lending) {
+        const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+        await TabGrants.grantUser(tabId, tab?.pendingUrl ?? tab?.url)
+      } else {
+        await TabGrants.revoke(tabId)
+        markDetachedUngroup(tabId)
       }
       pending.queue(tabId, lending)
       attempts = 0
