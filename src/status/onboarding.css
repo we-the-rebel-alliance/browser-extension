@@ -90,7 +90,7 @@
   color: var(--ui-text-faint);
   font-weight: var(--font-weight-medium);
   line-height: 13px;
-  transition: color 150ms ease;
+  transition: none;
 }
 
 .tab > span {
@@ -99,7 +99,7 @@
   height: 28px;
   padding: 0 11px;
   border-radius: 6px;
-  transition: background-color 150ms ease;
+  transition: none;
 }
 
 .tab[data-selected] {
@@ -276,7 +276,6 @@
   color: var(--ui-text-muted);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
-  transition: background-color 150ms ease;
 }
 
 .cmd-menu[aria-expanded="true"] {
