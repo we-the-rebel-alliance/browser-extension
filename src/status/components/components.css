@@ -39,7 +39,7 @@
     white-space: nowrap;
     user-select: none;
     cursor: pointer;
-    transition: background-color 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
+    transition: none;
   }
 
   [data-component="button-v2"][data-size="small"] {
@@ -108,7 +108,7 @@
     color: var(--ui-text-base);
     cursor: pointer;
     user-select: none;
-    transition: background-color 140ms ease, color 140ms ease;
+    transition: none;
   }
 
   [data-component="icon-button-v2"][data-size="small"] {

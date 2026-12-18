@@ -462,8 +462,7 @@ const STYLE = `
   #message { margin: 6px 0 12px; color: var(--muted); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
   #actions { display: flex; justify-content: flex-end; }
   #continue { all: unset; box-sizing: border-box; cursor: pointer; height: 28px; padding: 0 12px; border-radius: 7px;
-    background: var(--button); color: var(--button-fg); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 28px;
-    transition: background-color .12s; }
+    background: var(--button); color: var(--button-fg); font-family: inherit; font-size: 13px; font-weight: 500; line-height: 28px; }
   #continue:hover { background: var(--button-hover); }
   #continue:focus-visible { outline: 2px solid var(--waiting); outline-offset: 2px; }
   #continue:disabled { cursor: default; opacity: .6; }

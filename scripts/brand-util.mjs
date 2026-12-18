@@ -121,7 +121,7 @@ export function buildThemeCss(brand) {
 }
 
 export function renderStoreListing(brand, version) {
-  return `# Store listing — ${brand.name}
+  return `# Store listing: ${brand.name}
 
 Package version: \`${version}\`
 
