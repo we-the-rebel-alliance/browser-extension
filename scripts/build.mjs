@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { listBrandFiles, loadBrand, renderPrivacyPolicy, renderStoreListing, ROOT, walkFiles } from "./brand-util.mjs"
@@ -26,18 +26,35 @@ function manifestVersionFields(version) {
   return match[4] ? { version: `${base}.${match[4]}`, version_name: version } : { version: base }
 }
 
-function normalizeMtimes(dir, date = new Date("2026-01-01T00:00:00.000Z")) {
-  const dirs = new Set()
+const DETERMINISTIC_EPOCH = new Date("2026-01-01T00:00:00.000Z")
+
+function resolveZipDate() {
+  const raw = process.env.SOURCE_DATE_EPOCH?.trim()
+  if (!raw) return DETERMINISTIC_EPOCH
+  const seconds = Number(raw)
+  if (!Number.isFinite(seconds)) throw new Error(`Invalid SOURCE_DATE_EPOCH: ${raw}`)
+  return new Date(seconds * 1000)
+}
+
+function normalizeStaging(dir, date = DETERMINISTIC_EPOCH) {
+  const files = []
+  const dirs = new Set([dir])
   for (const file of walkFiles(dir)) {
     const full = join(dir, file.path)
+    chmodSync(full, 0o644)
     utimesSync(full, date, date)
+    files.push(file.path)
     let parent = full.slice(0, full.lastIndexOf("/"))
     while (parent.length > dir.length) {
       dirs.add(parent)
       parent = parent.slice(0, parent.lastIndexOf("/"))
     }
   }
-  for (const d of dirs) utimesSync(d, date, date)
+  for (const d of dirs) {
+    chmodSync(d, 0o755)
+    utimesSync(d, date, date)
+  }
+  return files
 }
 
 function checkStorePermissions(manifest, root) {
@@ -121,9 +138,14 @@ export function buildBrand(brandFile, options = {}) {
   delete storeManifest.key
   delete storeManifest.update_url
   writeFileSync(join(stagingDir, "manifest.json"), `${JSON.stringify(storeManifest, null, 2)}\n`)
-  normalizeMtimes(stagingDir)
+  const zipEntries = normalizeStaging(stagingDir, resolveZipDate()).filter(
+    (rel) => !rel.endsWith(".map") && rel !== ".DS_Store" && !rel.endsWith("/.DS_Store") && rel !== "relay-pairing.json",
+  )
   rmSync(storeZip, { force: true })
-  execFileSync("zip", ["-qrX", storeZip, ".", "-x", "*.map", "-x", ".DS_Store", "-x", "relay-pairing.json"], { cwd: stagingDir })
+  const zipEnv = { ...process.env, TZ: "UTC" }
+  delete zipEnv.ZIP
+  delete zipEnv.ZIPOPT
+  execFileSync("zip", ["-qX", storeZip, ...zipEntries], { cwd: stagingDir, env: zipEnv })
   rmSync(stagingDir, { recursive: true, force: true })
 
   // Generate extension.json matching browse-plugin ExtensionPin shape.
