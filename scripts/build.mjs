@@ -27,9 +27,17 @@ function manifestVersionFields(version) {
 }
 
 function normalizeMtimes(dir, date = new Date("2026-01-01T00:00:00.000Z")) {
+  const dirs = new Set()
   for (const file of walkFiles(dir)) {
-    utimesSync(join(dir, file.path), date, date)
+    const full = join(dir, file.path)
+    utimesSync(full, date, date)
+    let parent = full.slice(0, full.lastIndexOf("/"))
+    while (parent.length > dir.length) {
+      dirs.add(parent)
+      parent = parent.slice(0, parent.lastIndexOf("/"))
+    }
   }
+  for (const d of dirs) utimesSync(d, date, date)
 }
 
 function checkStorePermissions(manifest, root) {

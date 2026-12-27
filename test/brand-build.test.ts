@@ -105,6 +105,9 @@ describe("brand pipeline and brand-guard", () => {
       `acme-browser-extension-${version}.zip`,
       `acme-browser-unpacked-${version}.tar.gz`,
       "acme-extension.json",
+      `browse-browser-extension-${version}.zip`,
+      `browse-browser-unpacked-${version}.tar.gz`,
+      "browse-extension.json",
       "extension.json",
       `normal-browser-extension-${version}.zip`,
       `normal-browser-unpacked-${version}.tar.gz`,
@@ -151,7 +154,7 @@ describe("brand pipeline and brand-guard", () => {
     expect(rel.version).toBe(version)
     expect(rel.commit).toMatch(/^[0-9a-f]{40}$/)
     expect(rel.upstream.tag).toBe("v0.4.0")
-    expect(Object.keys(rel.brands)).toEqual(["normal", "acme"])
+    expect(Object.keys(rel.brands)).toEqual(["normal", "acme", "browse"])
     expect(rel.brands.normal.unpackedExtensionId).toBe(topPin.extensionId)
     expect(rel.brands.normal.defaultPort).toBe(19991)
     expect(rel.brands.acme.unpackedExtensionId).toBe(acmePin.extensionId)
